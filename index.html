@@ -136,7 +136,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v15';
+const VER='v16';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -589,7 +589,7 @@ function drawJar(){const J=jarPos(),s=1+jarB*0.18*Math.sin(jarB*20);ctx.save();c
   const lv=(S.stars%10)/10;if(lv>0){ctx.save();ctx.beginPath();ctx.rect(-w/2,h/2-h*lv,w,h*lv);ctx.clip();ctx.fillStyle='#ffd23d';ctx.beginPath();ctx.roundRect?ctx.roundRect(-w/2,-h/2,w,h,2.5*U):ctx.rect(-w/2,-h/2,w,h);ctx.fill();ctx.restore();}
   ctx.beginPath();ctx.roundRect?ctx.roundRect(-w/2,-h/2,w,h,2.5*U):ctx.rect(-w/2,-h/2,w,h);ctx.stroke();ctx.fillStyle='#c98a4b';ctx.fillRect(-w*0.42,-h/2-1.6*U,w*0.84,2*U);
   ctx.fillStyle='#fff';starPath(0,0,2.4*U,time);ctx.fill();ctx.restore();}
-function celebrate(){sfx.fanfare();for(let i=0;i<70;i++)emit(rnd(0,W),-10,1,{k:'conf',angle:Math.PI/2,spread:0.6,smin:10,smax:30,g:14,lmin:2,lmax:3.2,drag:0.6});S.friends=Math.min(S.friends+1,40);newFriend={t:0,i:S.friends-1};friendB=1;saveT=1;}
+function celebrate(){sfx.fanfare();for(let i=0;i<70;i++)emit(rnd(0,W),-10,1,{k:'conf',angle:Math.PI/2,spread:0.6,smin:10,smax:30,g:14,lmin:2,lmax:3.2,drag:0.6});S.friends=Math.min(S.friends+1,40);newFriend={t:0,i:S.friends-1};friendB=1;saveT=1;if(NOW>(window.__friendCool||0)){window.__friendCool=NOW+60000;setTimeout(()=>chatter(LINES.friend),900);}}
 function friendSlot(i,n){const show=Math.min(n,8),start=n-show,k=i-start;return {x:SA.l+6*U+k*7*U,y:H-SA.b-4.2*U,r:2.8*U};}
 function drawFriends(){const n=S.friends;if(!n)return;const show=Math.min(n,8);
   for(let i=n-show;i<n;i++){if(newFriend&&newFriend.i===i)continue;const s=friendSlot(i,n);const b=Math.abs(Math.sin(time*3+i))*friendB*3*U+(friendNear[i]>0?Math.abs(Math.sin(time*12))*2*U:0);creature(s.x,s.y-b,s.r,i%4,(i*67+20)%360,friendNear[i]>0?'joy':'happy',i);}
@@ -945,10 +945,16 @@ const letters={root:1,goal:1e9,
 let breakIdx=0;
 
 const SCENES=[bubbles,fruit,blocks,soccer,race,city,robots,laser];
+// extra things the voice says during play (all pre-recorded); cheers and spell words never talk over the letters
+const LINES={"intro":{"bubbles":"Pop the bubbles!","fruit":"Slice the fruit!","blocks":"Smash the block towers!","soccer":"Kick the ball into the goal!","race":"Make the race cars zoom!","city":"Help the hero smash the rocks!","robots":"Find the friends in the robot boxes!","laser":"Draw with your laser wand!","goodnight":"Goodnight, sweetie. You did so great today. Time to rest."},"cheer":{"bubbles":["Pop!","You popped it!","Pop, pop, pop!"],"fruit":["Slice!","Yummy!","So juicy!"],"blocks":["Crash!","Boom! Down it goes!"],"soccer":["Goal!","What a kick!"],"race":["Zoom, zoom!","Vroom!"],"city":["Hero power!","You saved the day!"],"robots":["Beep boop!","Hello, robot!"],"laser":["Zap!","So cool!"]},"praise":["Great job!","You did it!","Wow!","Amazing!","Yay!","Nice one!"],"spell":["Magic!","Abracadabra!","What a spell!","Sparkle magic!"],"friend":"You made a new friend!"};
+const SN=new Map([[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight']]);
+let talkCool=0,spellCool=0,lastScore=0;
+function talking(){return (A.c&&A.talkUntil&&A.c.currentTime<A.talkUntil)||(window.speechSynthesis&&speechSynthesis.speaking);}
+function chatter(t){if(!S.speech||!t||talking())return;say(t);}
 const ROT_N=5; // play breaks rotate through the first five
 const SCENE_ICONS=['Bubble pop','Fruit slice','Block smash','Soccer goals','Race cars','Hero city','Robot crates','Laser power'];
 let scene=null,sceneIdx=0,sceneT=0,trans=null;
-function setScene(s){scene=s;scene.enter();sceneT=0;}
+function setScene(s){scene=s;scene.enter();sceneT=0;lastScore=scene.score||0;const nm=SN.get(s);if(started&&nm)setTimeout(()=>{if(scene===s)chatter(LINES.intro[nm]);},800);}
 function goScene(i,instant){const s=i==='night-night'?goodnight:i==='letters'?letters:SCENES[i];if(typeof i==='number')sceneIdx=i;if(instant){setScene(s);return;}if(trans)return;trans={t:0,to:s,done:false};sfx.whoosh();}
 function updTrans(dt){if(!trans)return;trans.t+=dt;if(!trans.done&&trans.t>=0.6){trans.done=true;P.length=0;setScene(trans.to);}if(trans.t>=1.2)trans=null;}
 function drawTrans(){if(!trans)return;const t=trans.t,m=Math.hypot(W,H)/2,r=t<0.6?m*(1-t/0.6):m*((t-0.6)/0.6);ctx.fillStyle='#2a1a5e';ctx.beginPath();ctx.rect(0,0,W,H);ctx.arc(W/2,H/2,Math.max(0.1,r),0,TAU,true);ctx.fill('evenodd');ctx.fillStyle='#ffe14d';for(let i=0;i<12;i++){const a=i/12*TAU+t*3;starPath(W/2+Math.cos(a)*(r+4*U),H/2+Math.sin(a)*(r+4*U),2.2*U,t*5);ctx.fill();}}
@@ -1044,7 +1050,8 @@ function syncPanel(){
   $('prog').textContent=`Stars collected: ${S.stars}. Friends made: ${S.friends}. Letters finished: ${S.lettersDone||0}. Next letter: ${LET[S.letter%26].c}.`;}
 function fmtT(s){s=Math.max(0,s|0);return `${(s/60)|0}:${String(s%60).padStart(2,'0')}`;}
 
-function fire(g,w){w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);}
+function fire(g,w){w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);
+  if(scene!==letters&&scene!==goodnight&&NOW>spellCool){spellCool=NOW+8000;talkCool=Math.max(talkCool,NOW+3000);chatter(pick(LINES.spell));}}
 /* ---------- main loop ---------- */
 let sessionT=0,lastF=performance.now(),slowT=0,ema=16;
 let lastFrameAt=0,errN=0,lastErr='';
@@ -1078,7 +1085,9 @@ function frameBody(){
       for(let i=0;i<S.friends&&i<41;i++){const s=friendSlot(i,S.friends);if(i>=S.friends-8&&dist(w.x,w.y,s.x,s.y)<s.r*2){if(friendNear[i]<=0)sfx.giggle();friendNear[i]=0.8;}}}
     for(const w of [ARM()?armWand:camWand,...handWands,...touchWands.values()])if(!w.active&&w.pend&&!trans){const g=pendCheck(w);if(g)fire(g,w);}
     for(let i=0;i<41;i++)friendNear[i]=Math.max(0,friendNear[i]-dt);
-    scene.update(dt);sceneT+=dt;updFlyers(dt);updHelper(dt);updTrans(dt);updP(dt);gestFlash=Math.max(0,gestFlash-dt);
+    scene.update(dt);sceneT+=dt;
+    {const sc=scene.score||0;if(sc<lastScore)lastScore=sc;else if(sc>lastScore){lastScore=sc;const nm=SN.get(scene);
+      if(nm&&scene!==goodnight&&NOW>talkCool&&Math.random()<0.55){talkCool=NOW+7000;const c=LINES.cheer[nm];chatter(c&&Math.random()<0.65?pick(c):pick(LINES.praise));}}}updFlyers(dt);updHelper(dt);updTrans(dt);updP(dt);gestFlash=Math.max(0,gestFlash-dt);
     if(scene!==goodnight&&!trans){if(S.timer&&sessionT>=S.timer*60)goScene('night-night');else if(scene!==letters){const BL={short:[0,80,1,180],medium:[60,150,1,300],long:[120,240,2,420]}[S.breakLen]||[120,240,2,420];if(S.mode==='letters'){if((scene.score>=Math.min(scene.goal,8)&&sceneT>=BL[0])||sceneT>BL[1])goScene('letters');}else if((scene.score>=scene.goal*BL[2]&&sceneT>=BL[0])||sceneT>BL[3])goScene((sceneIdx+1)%ROT_N);}}
     music();if(saveT){saveT=0;save();}
   }
