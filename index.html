@@ -131,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v19';
+const VER='v20';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -952,7 +952,7 @@ let breakIdx=0;
 
 const SCENES=[bubbles,fruit,blocks,soccer,race,city,robots,laser];
 // extra things the voice says during play (all pre-recorded); cheers and spell words never talk over the letters
-const LINES={"intro":{"bubbles":"Pop the bubbles!","fruit":"Slice the fruit!","blocks":"Smash the block towers!","soccer":"Kick the ball into the goal!","race":"Make the race cars zoom!","city":"Help the hero smash the rocks!","robots":"Find the friends in the robot boxes!","laser":"Draw with your laser wand!","goodnight":"Goodnight, sweetie. You did so great today. Time to rest."},"cheer":{"bubbles":["Pop!","You popped it!","Pop, pop, pop!"],"fruit":["Slice!","Yummy!","So juicy!"],"blocks":["Crash!","Boom! Down it goes!"],"soccer":["Goal!","What a kick!"],"race":["Zoom, zoom!","Vroom!"],"city":["Hero power!","You saved the day!"],"robots":["Beep boop!","Hello, robot!"],"laser":["Zap!","So cool!"]},"praise":["Great job!","You did it!","Wow!","Amazing!","Yay!","Nice one!"],"spell":["Magic!","Abracadabra!","What a spell!","Sparkle magic!"],"friend":"You made a new friend!"};
+const LINES={"intro":{"bubbles":"Ooh, bubbles! Let's pop them!","fruit":"Fruit time! Let's slice it up!","blocks":"Let's smash the block towers!","soccer":"Soccer time! Kick it in the goal!","race":"Ready, set, zoom! Make the cars go!","city":"Uh oh, rocks! Help the hero smash them!","robots":"Who's in the robot boxes? Let's find out!","laser":"Laser magic! Draw with your wand!","goodnight":"Goodnight, sweetie. You did so great today. Time to rest."},"cheer":{"bubbles":["Pop! Ha ha!","Ooh, you popped it!","Pop, pop, pop! Yay!"],"fruit":["Slice! Wow!","Mmm, yummy!","Whoa, so juicy!"],"blocks":["Crash! Ha ha!","Boom! Down it goes!"],"soccer":["Goooal!","What a kick! Yay!"],"race":["Zoom, zoom! Go, go, go!","Vroom! So fast!"],"city":["Hero power! Yeah!","You saved the day!"],"robots":["Beep boop! Hi, robot!","Ooh, hello, robot!"],"laser":["Zap! So cool!","Whoa, look at that!"]},"praise":["Woohoo! Great job!","Yay! You did it!","Whoa! That was amazing!","You're so good at this!","High five! Nice one!","Wow, look at you go!"],"spell":["Ta-da! Magic!","Abracadabra!","Whoa! What a spell!","Sparkle magic! Yay!"],"friend":"Yay! You made a new friend!"};
 const SN=new Map([[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight']]);
 let talkCool=0,spellCool=0,lastScore=0;
 function talking(){return A.c&&A.talkUntil&&A.c.currentTime<A.talkUntil;}
