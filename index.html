@@ -79,6 +79,7 @@ canvas#c{position:fixed;inset:0;display:block}
   <div class="seg" data-k="wandMode"><button data-v="tip">✨ Tip moves the magic</button><button data-v="arm">💪 Arm moves, flash casts</button></div>
   <div class="row">
    <button class="tg" data-k="irTip">🟣 Light-up tip</button>
+   <button class="tg" data-k="handHelp">🖐️ Hand backup</button>
    <button class="tg" data-k="ai">✋ Hands play</button>
    <button class="tg" data-k="mirror">↔️ Mirror</button>
    <button class="tg" data-k="glow">⬜ Screen light</button>
@@ -131,7 +132,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v25';
+const VER='v26';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -142,7 +143,7 @@ let time=0, NOW=performance.now(), started=false, paused=false;
 
 /* ---------- settings ---------- */
 const STORE='wanderfull-wandplay-v1';
-const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip'},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
+const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
 if((S.ver|0)<7){S.ver=7;S.thr=205;}if((S.ver|0)<9){S.ver=9;S.ai=false;S.thermal='corner';}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
@@ -393,7 +394,7 @@ function detect(w){
   const bw=maxx-minx,bh=maxy-miny,cx=(minx+maxx)/2,cy=(miny+maxy)/2,last=pts[pts.length-1];
   // circle: total turning
   let turn=0;for(let i=2;i<pts.length;i++){const a1=Math.atan2(pts[i-1].y-pts[i-2].y,pts[i-1].x-pts[i-2].x),a2=Math.atan2(pts[i].y-pts[i-1].y,pts[i].x-pts[i-1].x);let d=a2-a1;while(d>Math.PI)d-=TAU;while(d<-Math.PI)d+=TAU;turn+=d;}
-  const loose=w.src==='hand'||w.src==='arm',big=S.player==='big'&&!loose;if(Math.abs(turn)>Math.PI*(big?1.75:loose?1.35:1.55)&&bw>(big?0.12:0.08)*S0&&bh>(big?0.12:0.08)*S0&&Math.min(bw,bh)/Math.max(bw,bh)>0.3){w.pend=null;return {type:'circle',x:cx,y:cy,r:(bw+bh)/4};}
+  const loose=w.src==='hand'||w.src==='arm'||w.fsrc==='hand',big=S.player==='big'&&!loose;if(Math.abs(turn)>Math.PI*(big?1.75:loose?1.35:1.55)&&bw>(big?0.12:0.08)*S0&&bh>(big?0.12:0.08)*S0&&Math.min(bw,bh)/Math.max(bw,bh)>0.3){w.pend=null;return {type:'circle',x:cx,y:cy,r:(bw+bh)/4};}
   // wave: horizontal reversals in the last 1.8 s
   const wp=pts.filter(p=>NOW-p.t<1800);if(wp.length<4)return pendCheck(w);let wminx=1e9,wmaxx=-1e9,wminy=1e9,wmaxy=-1e9;for(const p of wp){if(p.x<wminx)wminx=p.x;if(p.x>wmaxx)wmaxx=p.x;if(p.y<wminy)wminy=p.y;if(p.y>wmaxy)wmaxy=p.y;}
   let rev=0,dir=0,ext=wp[0].x;const th=0.05*S0;
@@ -514,10 +515,13 @@ function camProcess(){
         if(skin||rl>=165){if(n<=120&&core>=2)soft.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});continue;}}}
     blobs.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});}
   T.nBlobs=blobs.length;
+  // FIX 4: once the wand hand is known, a bright spot only counts within wand reach of that hand: faces, lamps and other people are ignored
+  // (a spot near a different hand may still win, but only after it has shown up steadily: then that hand becomes the wand hand)
+  const G=fuGate();if(G){const ok=b=>{const d=Math.hypot(b.x-G.x,b.y-G.y);return d<G.r&&d>G.rmin;};for(const b of blobs)b.out=!ok(b);for(let k=soft.length-1;k>=0;k--)if(!ok(soft[k]))soft.splice(k,1);}
   // tracker: alpha-beta with gated search; new tracks need 3 consistent frames
   let meas=null;const tk=T.trk;
   if(tk){const kf=Math.max(1,Math.min(10,(NOW-(tk.t||NOW-33))/33));tk.t=NOW;const px=tk.x+tk.vx*kf,py=tk.y+tk.vy*kf,sp=Math.hypot(tk.vx,tk.vy)*kf,gate=Math.min(160,24+1.5*sp)*Math.pow(1.5,tk.miss);let bd=1e9;
-    const gate2=Math.min(gate,40);for(const b of blobs.concat(soft)){const dd=Math.hypot(b.x-px,b.y-py);if(dd<(soft.includes(b)?gate2:gate)){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
+    const gate2=Math.min(gate,40);for(const b of blobs.concat(soft)){if(b.out)continue;const dd=Math.hypot(b.x-px,b.y-py);if(dd<(soft.includes(b)?gate2:gate)){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
     if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12)meas=null;
     if(meas){T.tipPk=T.tipPk?T.tipPk*0.9+meas.pk*0.1:meas.pk;const rx=meas.x-px,ry=meas.y-py;tk.x=px+0.85*rx;tk.y=py+0.85*ry;tk.vx+=0.4*rx/kf;tk.vy+=0.4*ry/kf;tk.miss=0;tk.n=meas.n;}
     if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>2500)tk.h.shift();
@@ -526,10 +530,11 @@ function camProcess(){
   if(!T.trk&&T.bgN>5){// acquisition: prefer small round blobs; must persist (moving or not) for 3 frames
     const acq=T.acq,next=[];
     for(const b of blobs){let prev=null,pd=40;for(const a of acq){const dd=Math.hypot(a.x-b.x,a.y-b.y);if(dd<pd){pd=dd;prev=a;}}
-      next.push({x:b.x,y:b.y,n:b.n,c:prev?prev.c+1:1,vx:prev?b.x-prev.x:0,vy:prev?b.y-prev.y:0});}
+      next.push({x:b.x,y:b.y,n:b.n,out:b.out,c:prev?prev.c+1:1,vx:prev?b.x-prev.x:0,vy:prev?b.y-prev.y:0});}
     T.acq=next.slice(0,40);let best=null,bs=-1e9;
     const hp=aiHandPrior();
-    for(const a of T.acq){const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.c<(hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25;if(sc>bs){bs=sc;best=a;}}
+    const PR=FU.pred&&NOW-FU.handAt<400?FU.pred:null,PRr=PR?Math.max(18,3*FU.hand.s):0;
+    for(const a of T.acq){const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;const nearP=PR&&Math.hypot(a.x-PR.x,a.y-PR.y)<PRr;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.out&&(a.c<6||hn<=0))continue;if(a.c<(nearP?1:hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25+(nearP?40:0);if(sc>bs){bs=sc;best=a;}}
     if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW,born:NOW};meas=best;T.acq=[];}}
   if(meas&&T.trk){T.res={x:T.trk.x/w,y:T.trk.y/h,n:T.trk.n};T.fresh=true;}
   T.frames++;T.total=(T.total||0)+1;
@@ -560,8 +565,8 @@ function thermal(){
     o[j]=v;o[j+1]=v;o[j+2]=Math.min(255,v+4);o[j+3]=255;}
   silX.putImageData(silImg,0,0);
   const sx=x=>(mir?1-x:x)*160;
-  if((S.ai||ARM())&&NOW-AI.t<Math.max(400,AI.ms*2+200))for(const hd of AI.hands){silX.fillStyle='#4fc3ff';for(const q of hd.L)silX.fillRect(sx(q.x)-1,q.y*120-1,2,2);}
-  if(T.res&&camWand.active){silX.fillStyle='#ffd23d';silX.strokeStyle='#ff3b6b';silX.lineWidth=1.5;silX.beginPath();silX.arc(sx(T.res.x),T.res.y*120,4.5,0,Math.PI*2);silX.fill();silX.stroke();}
+  if(NOW-AI.t<Math.max(400,AI.ms*2+200))for(const hd of AI.hands){if(hd!==FU.handRef&&!S.ai)continue;silX.fillStyle=hd===FU.handRef?'#4fc3ff':'rgba(79,195,255,.4)';for(const q of hd.L)silX.fillRect(sx(q.x)-1,q.y*120-1,2,2);}
+  if(T.res&&FU.src==='tip'){silX.fillStyle='#ffd23d';silX.strokeStyle='#ff3b6b';silX.lineWidth=1.5;silX.beginPath();silX.arc(sx(T.res.x),T.res.y*120,4.5,0,Math.PI*2);silX.fill();silX.stroke();}
 }
 /* ---------- AI helper: hand tracking (MediaPipe, runs on the iPad, nothing leaves it) ---------- */
 const AI={st:'off',lm:null,hands:[],t:0,last:0,ms:0,gap:70,dev:'',err:'',runs:0};
@@ -577,11 +582,11 @@ function aiInit(){
       if(m.loadFail){AI.loaded[m.loadFail]='fail';AI.err=m.loadFail+': '+m.err;return;}
       AI.busy=false;if(m.err)AI.err=m.err;
       if(m.mask){AI.mask=m.mask;AI.mw=m.mw;AI.mh=m.mh;AI.maskT=performance.now();AI.segMs=AI.segMs?AI.segMs*0.8+m.segMs*0.2:m.segMs;}
-      if(m.hands){AI.ms=AI.ms?AI.ms*0.8+m.handMs*0.2:m.handMs;AI.runs++;AI.hands=m.hands.map(handInfo);AI.t=performance.now();}};
+      if(m.hands){AI.ms=AI.ms?AI.ms*0.8+m.handMs*0.2:m.handMs;AI.runs++;const sc=m.scores||[];AI.hands=m.hands.map((L,i)=>{const h=handInfo(L);h.score=sc[i]==null?1:sc[i];return h;}).filter(h=>h.score>=0.5);AI.t=performance.now();AI.ft=m.ts||AI.t;}};
     wk.postMessage({init:true,base});
   }catch(e){AI.st='fail';AI.err=(e&&e.message)||String(e);}
 }
-function aiLoads(){if(AI.st!=='on')return;if(S.thermal!=='off'&&!AI.loaded.seg){AI.loaded.seg='loading';AI.wk.postMessage({load:'seg'});}if((S.ai||ARM())&&!AI.loaded.hands){AI.loaded.hands='loading';AI.wk.postMessage({load:'hands'});}}
+function aiLoads(){if(AI.st!=='on')return;if(S.thermal!=='off'&&!AI.loaded.seg){AI.loaded.seg='loading';AI.wk.postMessage({load:'seg'});}if(WANT_HANDS()&&!AI.loaded.hands){AI.loaded.hands='loading';AI.wk.postMessage({load:'hands'});}}
 function handInfo(L){
   const P=i=>({x:L[i][0],y:L[i][1]});let cx=0,cy=0;for(const i of [0,5,9,13,17]){cx+=L[i][0];cy+=L[i][1];}cx/=5;cy/=5;
   const size=Math.hypot(L[0][0]-L[9][0],L[0][1]-L[9][1])||0.05;
@@ -589,7 +594,7 @@ function handInfo(L){
   return {cx,cy,size,pt:idxOut?P(8):{x:cx,y:cy},L:L.map(q=>({x:q[0],y:q[1]}))};
 }
 function aiStep(){
-  const wantHands=S.ai||ARM();
+  const wantHands=WANT_HANDS();
   if(!wantHands&&AI.hands.length)AI.hands=[];
   const wantSeg=S.thermal!=='off';
   if(!wantSeg&&!wantHands)return;
@@ -598,61 +603,92 @@ function aiStep(){
   if(AI.st!=='on'||!T.on||!T.data||AI.busy)return;
   const segGo=wantSeg&&AI.loaded.seg==='on'&&NOW-(AI.lastSeg||0)>=Math.max(66,(AI.segMs||0)*2);
   const handPlaying=handWands.some(w=>w.active);
-  const handGo=wantHands&&AI.loaded.hands==='on'&&NOW-AI.last>=(camWand.active&&!handPlaying&&!ARM()?400:Math.max(50,AI.ms*0.5));
+  const handGo=wantHands&&AI.loaded.hands==='on'&&NOW-AI.last>=(FU.src==='tip'&&FU.off.n>20&&!handPlaying?150:Math.max(50,AI.ms*0.5));
   if(!segGo&&!handGo)return;
   if(segGo)AI.lastSeg=NOW;if(handGo)AI.last=NOW;AI.busy=true;AI.sent=NOW;
-  createImageBitmap(T.pc).then(bm=>{AI.wk.postMessage({frame:bm,ts:Math.round(performance.now()),seg:segGo,hands:handGo},[bm]);}).catch(e=>{AI.busy=false;AI.err='frame: '+((e&&e.message)||e);});
+  // the hand model gets a sharper picture (up to 640 wide) than the 320x240 tip finder, so small, far-away hands are found
+  let src=T.pc;try{const v=T.v,vw=v.videoWidth,vh=v.videoHeight;if(handGo&&vw>T.w){const k=Math.min(1,640/vw);const hc=T.hc||(T.hc=document.createElement('canvas'));const cw=Math.round(vw*k),ch=Math.round(vh*k);if(hc.width!==cw||hc.height!==ch){hc.width=cw;hc.height=ch;T.hx=hc.getContext('2d');}T.hx.drawImage(v,0,0,cw,ch);src=hc;}}catch(e){src=T.pc;}
+  const ts=Math.round(performance.now());
+  createImageBitmap(src).then(bm=>{AI.wk.postMessage({frame:bm,ts,seg:segGo,hands:handGo},[bm]);}).catch(e=>{AI.busy=false;AI.err='frame: '+((e&&e.message)||e);});
 }
 // prior for a bright spot at normalized camera coords: >0 near a hand (likely the wand), -1 far from all hands, 0 = no info
 function aiHandPrior(){
-  if(!(S.ai||ARM())||!AI.hands.length||NOW-AI.t>Math.max(400,AI.ms*2+200))return null;
+  if(!WANT_HANDS()||!AI.hands.length||NOW-AI.t>Math.max(400,AI.ms*2+200))return null;
   return (x,y)=>{let best=-1;for(const hd of AI.hands){const d=Math.hypot(x-hd.cx,(y-hd.cy)*0.75);const R=Math.max(0.12,hd.size*6);if(d<R)best=Math.max(best,1-d/R);}return best<0?-1:best;};
+}
+/* ---------- wand fusion: the tip leads; the hand holding the wand takes over when the tip can't be seen; nothing else counts ---------- */
+// All positions here are in tip-finder pixels (320x240).
+const WANT_HANDS=()=>S.handHelp!==false||S.ai||ARM();
+const FU={src:'',hand:null,handRef:null,handAt:0,handFT:0,hv:{x:0,y:0},cand:null,candN:0,off:{a:2.4,b:0,len:0,n:0},corr:{x:0,y:0},out:null,tipCam:null,tipAt:0,pred:null,fed:0,lastW:null};
+// hand frame: palm centre, axis u from wrist to middle knuckle, size = that distance
+function hframe(hd){const L=hd.L,wx=L[0].x*T.w,wy=L[0].y*T.h,mx=L[9].x*T.w,my=L[9].y*T.h;let ux=mx-wx,uy=my-wy;const s=Math.hypot(ux,uy)||1;return {x:hd.cx*T.w,y:hd.cy*T.h,ux:ux/s,uy:uy/s,s,ref:hd};}
+// FIX 7: hand results arrive late (model time); move the hand on to "now" using its recent speed
+function fuHandNow(){const h=FU.hand;if(!h)return null;const lag=Math.min(180,Math.max(0,NOW-FU.handFT));return {x:h.x+FU.hv.x*lag,y:h.y+FU.hv.y*lag,ux:h.ux,uy:h.uy,s:h.s};}
+// where the tip should be, from the wand hand and the learned grip (FIX 5: offset in the hand's own frame, so it turns with the hand)
+function fuTipFrom(h){const o=FU.off;return {x:h.x+(o.a*h.ux-o.b*h.uy)*h.s,y:h.y+(o.a*h.uy+o.b*h.ux)*h.s};}
+function fuGate(){if(!FU.hand||NOW-FU.handAt>500)return null;const h=fuHandNow(),o=FU.off,L=o.n>=5?o.len:0;
+  // FIX 9: once the wand length is learned, a spot much closer (a ring or watch on the hand) or much farther than the tip is rejected
+  return {x:h.x,y:h.y,r:Math.max(40,L?L*h.s*1.7:8*h.s),rmin:L?L*h.s*0.4:0};}
+// FIX 3: pick the hand that holds the wand and stick with it; ignore every other hand
+function fuHands(){
+  if(!WANT_HANDS())return void(FU.hand=null);
+  if(FU.hand&&NOW-FU.handAt>600){FU.hand=null;FU.handRef=null;}
+  if(!AI.hands.length||AI.t===FU.fed||NOW-AI.t>400)return;FU.fed=AI.t;
+  const fr=AI.hands.map(hframe).filter(f=>f.s>=2.5&&f.s<=T.w*0.22);   // only hand-sized hands
+  if(!fr.length)return;
+  const tipRecent=FU.tipCam&&NOW-FU.tipAt<250,prev=FU.hand?fuHandNow():null;let best=null,bs=1e9;
+  for(const f of fr){let sc;
+    if(tipRecent){const d=Math.hypot(FU.tipCam.x-f.x,FU.tipCam.y-f.y);if(d>Math.max(45,(FU.off.n>=5?FU.off.len*1.8:9)*f.s))continue;
+      // the hand whose grip puts the tip exactly where it is wins; staying with the same hand gets a bonus
+      const g=FU.off.n>=5?fuTipFrom(f):null;sc=(g?Math.hypot(g.x-FU.tipCam.x,g.y-FU.tipCam.y):d)/f.s+(prev&&Math.hypot(prev.x-f.x,prev.y-f.y)>2.5*f.s?2:0);}
+    else if(prev){const d=Math.hypot(prev.x-f.x,prev.y-f.y);if(d>T.w*0.3)continue;sc=d;}
+    else{let sp=0;if(FU.prevFr){let m=1e9;for(const q of FU.prevFr)m=Math.min(m,Math.hypot(q.x-f.x,q.y-f.y));sp=m<T.w*0.2?m:0;}sc=-(sp*4+f.s);}   // nothing to go on yet: the hand that moves most (kids wave the wand hand)
+    if(sc<bs){bs=sc;best=f;}}
+  FU.prevFr=fr;
+  if(!best){if(!tipRecent&&!prev)FU.cand=null;return;}
+  // a new hand (no tip to vouch for it) must show up twice in the same place before it steers
+  if(!FU.hand&&!tipRecent){if(FU.cand&&Math.hypot(FU.cand.x-best.x,FU.cand.y-best.y)<T.w*0.12)FU.candN++;else{FU.cand=best;FU.candN=1;}if(FU.candN<2)return;}
+  const ft=AI.ft||AI.t,same=FU.hand&&Math.hypot(best.x-FU.hand.x,best.y-FU.hand.y)<Math.max(30,4*best.s);if(FU.hand&&!same)FU.switched=true;
+  if(same&&ft>FU.handFT&&ft-FU.handFT<400){const dt=ft-FU.handFT,vx=(best.x-FU.hand.x)/dt,vy=(best.y-FU.hand.y)/dt;FU.hv.x+=(vx-FU.hv.x)*0.6;FU.hv.y+=(vy-FU.hv.y)*0.6;}else FU.hv={x:0,y:0};
+  FU.hand=best;FU.handRef=best.ref;FU.handAt=NOW;FU.handFT=ft;
+}
+// every frame: choose the source, blend across a switch (FIX 6), feed the wand
+function fuStep(dt){
+  const Wd=ARM()?armWand:camWand;if(FU.lastW&&FU.lastW!==Wd){FU.lastW.active=false;FU.src='';FU.out=null;}FU.lastW=Wd;
+  let tip=null;
+  if(T.fresh){T.fresh=false;tip={x:T.res.x*T.w,y:T.res.y*T.h};FU.tipCam=tip;FU.tipAt=NOW;if(ARM())armTip();
+    // learn the grip: where the tip sits in the hand's frame
+    if(FU.hand&&NOW-FU.handAt<250){const h=fuHandNow(),dx=tip.x-h.x,dy=tip.y-h.y,a=(dx*h.ux+dy*h.uy)/h.s,b=(-dx*h.uy+dy*h.ux)/h.s,len=Math.hypot(a,b),o=FU.off;
+      if(len<12){const k=o.n<5?0.4:0.08;o.a+=(a-o.a)*k;o.b+=(b-o.b)*k;o.len=o.n?o.len+(len-o.len)*k:len;o.n++;}}}
+  const h=FU.hand&&NOW-FU.handAt<350?fuHandNow():null;FU.pred=h?fuTipFrom(h):null;
+  let tgt=null,src='';
+  if(tip){tgt=tip;src='tip';}
+  else if(FU.src==='tip'&&NOW-FU.tipAt<110){return;}            // a blink of a lost tip: hold still, don't jump to the hand
+  else if(FU.pred&&S.handHelp!==false){tgt=FU.pred;src='hand';}
+  if(!tgt){FU.src='';return;}
+  if((src!==FU.src||(src==='hand'&&FU.switched))&&FU.out&&Wd.active){FU.corr={x:FU.out.x-tgt.x,y:FU.out.y-tgt.y};}
+  else if(!Wd.active)FU.corr={x:0,y:0};
+  FU.switched=false;const k=Math.exp(-dt/0.22);FU.corr.x*=k;FU.corr.y*=k;
+  const out={x:tgt.x+FU.corr.x,y:tgt.y+FU.corr.y};FU.out=out;FU.src=src;Wd.fsrc=src;
+  const p=camToScreen({x:clamp(out.x/T.w,0,1),y:clamp(out.y/T.h,0,1)});if(!Wd.active){Wd.fx.reset();Wd.fy.reset();}
+  wandSeen(Wd,Wd.fx.f(p.x,NOW),Wd.fy.f(p.y,NOW));
 }
 // hands become pointers when they are not holding the tracked wand (kids play with a bare hand, or when the tip is lost)
 function aiHands(){
   const life=Math.max(350,AI.ms*2+150);const fresh=(S.ai||ARM())&&AI.hands.length&&NOW-AI.t<life;const used=[false,false];
   if(fresh&&AI.t!==AI.fed){AI.fed=AI.t;
-    const tip=camWand.active&&T.res?T.res:null;
-    let armHd=null;if(ARM()){armHd=armPick();if(armHd)armFromHand(armHd);}
-    const list=!S.ai?[]:AI.hands.filter(hd=>hd!==armHd&&!(tip&&Math.hypot(tip.x-hd.cx,(tip.y-hd.cy)*0.75)<Math.max(0.12,hd.size*6)));
+    // the hand holding the wand steers the wand itself; only the other hand may play (with Hands play on)
+    const list=!S.ai?[]:AI.hands.filter(hd=>hd!==FU.handRef);
     // keep hand wands matched to the nearest hand
     for(const hd of list.slice(0,2)){const p=camToScreen(hd.pt);let k=-1,bd=1e9;for(let i=0;i<2;i++){if(used[i])continue;const w=handWands[i];const dd=w.active?dist(w.x,w.y,p.x,p.y):1e6+i;if(dd<bd){bd=dd;k=i;}}
       used[k]=true;const w=handWands[k];if(!w.active){w.fx.reset();w.fy.reset();}wandSeen(w,w.fx.f(p.x,NOW),w.fy.f(p.y,NOW));}
   }
   for(const w of handWands)if(w.active&&NOW-w.last>life)w.active=false;
-  if(armWand.active&&NOW-armWand.last>Math.max(500,life))armWand.active=false;
-}
-// which hand holds the wand: the one nearest the last tip sighting, else the one the arm cursor was following, else the biggest
-function armPick(){
-  const hs=AI.hands;if(!hs.length)return null;let best=null,bs=1e9;
-  const tipRecent=T.tipCam&&NOW-T.lastTip<3000;
-  for(const hd of hs){let sc;
-    if(tipRecent)sc=Math.hypot(T.tipCam.x-hd.cx,(T.tipCam.y-hd.cy)*0.75)/Math.max(0.05,hd.size);
-    else if(armWand.active&&armWand.hc)sc=Math.hypot(armWand.hc.x-hd.cx,armWand.hc.y-hd.cy)*20;
-    else sc=-hd.size*100;
-    if(sc<bs){bs=sc;best=hd;}}
-  return best;
-}
-// cursor from the hand: hand centre plus where the tip usually sits relative to that hand (learned whenever the tip shows)
-function armFromHand(hd){
-  armWand.hc={x:hd.cx,y:hd.cy,size:hd.size};
-  if(T.tipCam&&NOW-T.lastTip<150)return;   // the tip itself is steering right now
-  const o=armWand.off,k=Math.min(1,o.n/3);
-  const p=camToScreen({x:hd.cx+o.x*hd.size*k,y:hd.cy+o.y*hd.size*k});
-  if(!armWand.active){armWand.fx.reset();armWand.fy.reset();}
-  wandSeen(armWand,armWand.fx.f(p.x,NOW),armWand.fy.f(p.y,NOW));
 }
 // a scene's own big spell, for a flash with no shape drawn
 const SIG=()=>scene===city||scene===laser||scene===letters?'circle':'wave';
-function armTip(r){
-  const rising=NOW-(T.lastTip||0)>300;T.lastTip=NOW;T.tipCam={x:r.x,y:r.y};
-  const hc=armWand.hc;
-  if(hc&&NOW-AI.t<800){const o=armWand.off,ox=(r.x-hc.x)/Math.max(0.03,hc.size),oy=(r.y-hc.y)/Math.max(0.03,hc.size);
-    if(Math.hypot(ox,oy)<8){const a=o.n<3?0.5:0.15;o.x+=(ox-o.x)*a;o.y+=(oy-o.y)*a;o.n++;}}
-  const p=camToScreen(r);if(!armWand.active){armWand.fx.reset();armWand.fy.reset();}
-  wandSeen(armWand,armWand.fx.f(p.x,NOW),armWand.fy.f(p.y,NOW));
-  if(rising)armFlash();
-}
+// arm mode: the tip lighting up casts
+function armTip(){const rising=NOW-(T.lastTip||0)>300;T.lastTip=NOW;if(rising)armFlash();}
 // the tip flashed: cast the shape just drawn, or the scene's big spell
 function armFlash(){
   const w=armWand;if(NOW<w.flashCool||trans||!started||paused)return;w.flashCool=NOW+1000;
@@ -663,10 +699,10 @@ function armFlash(){
 // self-tuning brightness: follow the tip's real brightness, back off when the room is full of bright spots
 function autoThr(dt){
   if(!S.autoThr||!T.on)return;T.atT=(T.atT||0)+dt;if(T.atT<0.5)return;T.atT=0;
-  const tracking=T.trk&&camWand.active;let t=S.thr;
+  const tracking=T.trk&&FU.src==='tip';let t=S.thr;
   if(tracking&&T.tipPk)t+=Math.max(-3,Math.min(3,(T.tipPk-28)-t));
   else if((T.nBlobs|0)>6)t+=2;
-  else if(NOW-camWand.last>4000&&(AI.hands.length||T.bright<0.002))t-=1.5;
+  else if(NOW-(FU.tipAt||0)>4000&&(AI.hands.length||T.bright<0.002))t-=1.5;
   t=Math.round(Math.max(S.irTip?180:205,Math.min(250,t)));if(t!==S.thr){S.thr=t;saveT=1;const el=$('thr');if(el){el.value=t;const v=$('thrV');if(v)v.textContent=t;}}
 }
 function camToScreen(r){let nx=r.x,ny=r.y;if(S.mirror)nx=1-nx;const k=S.reach;nx=0.5+(nx-0.5)*k;ny=0.5+(ny-0.5)*k;return {x:clamp(nx,0,1)*W,y:clamp(ny,0,1)*H};}
@@ -678,7 +714,10 @@ function drawThumb(c2,mir){
   for(let i=0,j=0;i<NPX;i++,j+=4){if(T.bm[i]){o[j]=255;o[j+1]=40;o[j+2]=60;}else if(T.raw[i]){o[j]=60;o[j+1]=120;o[j+2]=255;}else{const y=(i/T.w)|0,x=i%T.w,k=((y>>1)*160+(x>>1)),q=TH[k]<0.15?0:TH[k]>0.6?1:(TH[k]-0.15)/0.45,v=72+q*183;o[j]=v;o[j+1]=v;o[j+2]=v;}o[j+3]=255;}
   T.px2=T.px2||document.createElement('canvas');T.px2.width=T.w;T.px2.height=T.h;T.px2.getContext('2d').putImageData(thumbImg,0,0);
   c.save();if(mir){c.translate(c2.width,0);c.scale(-1,1);}c.imageSmoothingEnabled=false;c.drawImage(T.px2,0,0,c2.width,c2.height);
-  if(T.res&&NOW-camWand.last<300){c.strokeStyle='#3f3';c.lineWidth=2;c.beginPath();c.arc(T.res.x*c2.width,T.res.y*c2.height,8,0,TAU);c.stroke();}c.restore();
+  // wand hand (green box), other hands (grey, ignored), where the hand says the tip is (yellow)
+  if(NOW-AI.t<500)for(const hd of AI.hands){const f=hframe(hd),own=hd===FU.handRef,k=c2.width/T.w,b=f.s*1.4*k;c.strokeStyle=own?'#3f3':'rgba(200,200,200,.6)';c.lineWidth=own?2:1;c.strokeRect(f.x*k-b,f.y*c2.height/T.h-b,b*2,b*2);}
+  if(FU.pred&&FU.src==='hand'){const k=c2.width/T.w;c.strokeStyle='#ffd23d';c.lineWidth=2;c.beginPath();c.moveTo(FU.pred.x*k-5,FU.pred.y*k-5);c.lineTo(FU.pred.x*k+5,FU.pred.y*k+5);c.moveTo(FU.pred.x*k+5,FU.pred.y*k-5);c.lineTo(FU.pred.x*k-5,FU.pred.y*k+5);c.stroke();}
+  if(T.res&&FU.src==='tip'){c.strokeStyle='#3f3';c.lineWidth=2;c.beginPath();c.arc(T.res.x*c2.width,T.res.y*c2.height,8,0,TAU);c.stroke();}c.restore();
 }
 
 /* ---------- stars, jar, friends ---------- */
@@ -1295,13 +1334,15 @@ function updHelper(dt){if(!helper.on){if(started&&!paused&&!trans&&time-lastAct>
 function drawHelper(){if(!helper.on)return;const a=Math.min(1,helper.t*3,(2.4-helper.t)*3);ctx.globalAlpha=Math.max(0,a);ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(120,200,255,.5)';ctx.beginPath();ctx.arc(helper.x,helper.y,5*U,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.fillStyle='#e8f6ff';ctx.beginPath();ctx.arc(helper.x,helper.y,3*U,0,TAU);ctx.fill();face(helper.x,helper.y,3*U,'happy',5);ctx.globalAlpha=1;}
 
 /* ---------- wand cursor ---------- */
-function drawWands(){const list=[ARM()?armWand:camWand,...handWands,...touchWands.values()];for(const w of list){if(w.src==='hand'){w.alpha+=((w.active?1:0)-w.alpha)*0.25;if(w.alpha<0.02)continue;const r=(4+Math.sin(time*7)*0.4)*U;ctx.globalAlpha=w.alpha;ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${w.hue},100%,60%,.4)`;ctx.beginPath();ctx.arc(w.x,w.y,r*1.8,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.font=`${r*2|0}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✋',w.x,w.y);ctx.textAlign='start';ctx.textBaseline='alphabetic';ctx.globalAlpha=1;continue;}w.alpha+=((w.active?1:0)-w.alpha)*0.25;if(w.alpha<0.02)continue;const r=(3.2+Math.sin(time*8)*0.4)*U;ctx.globalAlpha=w.alpha;ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${w.hue},100%,60%,.45)`;ctx.beginPath();ctx.arc(w.x,w.y,r*2,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.fillStyle=`hsl(${w.hue},100%,85%)`;starPath(w.x,w.y,r,time*2);ctx.fill();ctx.globalAlpha=1;}}
+function drawWands(){const list=[ARM()?armWand:camWand,...handWands,...touchWands.values()];for(const w of list){if(w.src==='hand'){w.alpha+=((w.active?1:0)-w.alpha)*0.25;if(w.alpha<0.02)continue;const r=(4+Math.sin(time*7)*0.4)*U;ctx.globalAlpha=w.alpha;ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${w.hue},100%,60%,.4)`;ctx.beginPath();ctx.arc(w.x,w.y,r*1.8,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.font=`${r*2|0}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✋',w.x,w.y);ctx.textAlign='start';ctx.textBaseline='alphabetic';ctx.globalAlpha=1;continue;}w.alpha+=((w.active?1:0)-w.alpha)*0.25;if(w.alpha<0.02)continue;const r=(3.2+Math.sin(time*8)*0.4)*U;w.hk=(w.hk||0)+(((w.fsrc==='hand')?1:0)-(w.hk||0))*0.15;
+    if(w.hk>0.05){ctx.globalAlpha=w.alpha*w.hk*0.8;ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(2,0.5*U);ctx.setLineDash([0.1,1.6*U]);ctx.lineCap='round';ctx.beginPath();ctx.arc(w.x,w.y,r*2.6,time*2,time*2+TAU);ctx.stroke();ctx.setLineDash([]);}
+    ctx.globalAlpha=w.alpha*(1-0.3*w.hk);ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${w.hue},100%,60%,.45)`;ctx.beginPath();ctx.arc(w.x,w.y,r*2,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.fillStyle=`hsl(${w.hue},100%,85%)`;starPath(w.x,w.y,r,time*2);ctx.fill();ctx.globalAlpha=1;}}
 
 /* ---------- test overlay ---------- */
 const tcv=document.createElement('canvas');tcv.width=160;tcv.height=120;
 let gestFlash=0;
 function drawTest(){if(!S.test||!camLive())return;const w=Math.min(W*0.32,320),h=w*0.75,x=W-SA.r-w-10,y=H-SA.b-h-10;drawThumb(tcv,S.mirror);ctx.globalAlpha=0.92;ctx.drawImage(tcv,x,y,w,h);ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
-  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(x,y-44,w,42);ctx.fillStyle='#fff';ctx.font='13px ui-monospace,Menlo,monospace';ctx.fillText(`cam ${T.fps|0} fps  bright ${(T.bright*100).toFixed(2)}%`,x+6,y-26);ctx.fillText(`tip ${T.res&&camWand.active?T.res.n+' px':'none'}  last move: ${lastGesture}`,x+6,y-9);
+  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(x,y-44,w,42);ctx.fillStyle='#fff';ctx.font='13px ui-monospace,Menlo,monospace';ctx.fillText(`cam ${T.fps|0} fps  bright ${(T.bright*100).toFixed(2)}%`,x+6,y-26);ctx.fillText(`following: ${FU.src==='tip'?'WAND TIP':FU.src==='hand'?'WAND HAND':'nothing'}  grip ${FU.off.n>=5?'learned':'learning'}  move: ${lastGesture}`,x+6,y-9);
   if(gestFlash>0){ctx.globalAlpha=Math.min(1,gestFlash);ctx.fillStyle='#fff';ctx.font=`bold ${6*U|0}px sans-serif`;ctx.textAlign='center';ctx.fillText(lastGesture,W/2,SA.t+10*U);ctx.textAlign='start';ctx.globalAlpha=1;}}
 
 /* ---------- input ---------- */
@@ -1335,6 +1376,7 @@ bindRange('thr','thr',x=>x);bindRange('reach','reach',x=>x.toFixed(1)+'×');bind
 // toggle buttons and choice rows
 const TG_AFTER={
   ai:()=>{if(T.on){aiInit();aiLoads();}},
+  handHelp:()=>{FU.hand=null;FU.src='';if(T.on){aiInit();aiLoads();}},
   mirror:()=>T.v.classList.toggle('mir',S.mirror),
   irTip:()=>{T.bgN=0;T.trk=null;T.acq=[];},
   music:()=>{if(A.mus)A.mus.gain.value=S.music?0.5:0;},
@@ -1388,10 +1430,12 @@ function frameBody(){
   try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();camVis();
   if(noteT&&NOW>noteT){noteT=0;$('note').style.display='none';}
   if(NOW-T.fpsT>1000){T.fps=T.frames*1000/(NOW-T.fpsT);T.frames=0;T.fpsT=NOW;}
-  if(T.fresh){T.fresh=false;const p=camToScreen(T.res);if(!camWand.active){camWand.fx.reset();camWand.fy.reset();}wandSeen(camWand,camWand.fx.f(p.x,NOW),camWand.fy.f(p.y,NOW));if(ARM())armTip(T.res);}
+  try{aiStep();fuHands();aiHands();}catch(e){AI.err=e.message;}
+  fuStep(dt);
   if(camWand.active&&NOW-camWand.last>320)camWand.active=false;
-  try{aiStep();aiHands();autoThr(dt);}catch(e){AI.err=e.message;}
-  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}) · wand ${T.res&&camWand.active?'seen ✓':'not seen. The tip only shows up with a light right beside the camera.'}${ARM()?' · hands '+(AI.hands.length||0):''}`;$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
+  if(armWand.active&&NOW-armWand.last>320)armWand.active=false;
+  try{autoThr(dt);}catch(e){AI.err=e.message;}
+  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}) · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='hand'?'following the wand hand (tip not seen: it needs a light right beside the camera)':'wand not seen. The tip only shows up with a light right beside the camera.'}`;$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
   if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
   if(!paused){
     time+=dt;sessionT+=dt;
@@ -1413,7 +1457,7 @@ function frameBody(){
 }
 addEventListener('resize',resize);
 resize();setScene(bubbles);frame();
-window.__wp={CLIP,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
+window.__wp={CLIP,armWand,FU,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
 }
 </script>
 </body>
