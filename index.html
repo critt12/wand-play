@@ -78,6 +78,7 @@ canvas#c{position:fixed;inset:0;display:block}
   <label>Who is playing <select id="player"><option value="little">Little kid (2–3): biggest paths, easiest moves</option><option value="both">Kid + grown-up together</option><option value="big">Grown-up: tighter paths, bigger moves</option></select></label>
   <label>Camera view <select id="thermal"><option value="corner">Thermal view in the corner</option><option value="full">Thermal view over the whole game (see-through)</option><option value="off">Hidden</option></select></label>
   <label><input type="checkbox" id="ai"> AI helper: sees hands, finds the wand faster, bare hands can play</label>
+  <label><input type="checkbox" id="irTip"> Infrared light or light-up tip (sees the purple glow of infrared and coloured tip lights)</label>
   <label><input type="checkbox" id="autoThr"> Auto-tune brightness (learns how bright the wand tip is)</label>
   <label><input type="checkbox" id="glow"> Screen light (white frame lights up the wand tip, best within 1–2 m)</label>
   <label><input type="checkbox" id="torch"> iPhone back camera: turn on flashlight (best way to light the wand)</label>
@@ -100,6 +101,7 @@ canvas#c{position:fixed;inset:0;display:block}
   <ul>
    <li>Dim the room. Bright lamps and windows behind the player confuse the camera; use "Ignore lights" for any that stay.</li>
    <li>Put the iPhone flashlight (or any small light) touching the edge of the iPad, right next to the front camera, pointing at the player.</li>
+   <li>Infrared: an 850 nm infrared light taped right beside the front camera lights the tip without dazzling anyone (the iPad sees it as purple). A small light on the wand tip itself works too. Turn on "Infrared light or light-up tip" for either.</li>
    <li>Play 1 to 2.5 m from the iPad. The tip glows only when it points at the iPad, so point and wave toward the screen.</li>
    <li>AI helper: a bare hand in front of the camera is a pointer too (✋). Little kids can play without the wand, and the grown-up keeps the wand. It runs on the iPad; no video leaves it. First start downloads 23 MB.</li>
     <li>Your finger on the screen is a second wand (blue sparkles), so you can play together.</li>
@@ -121,7 +123,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v9';
+const VER='v10';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -132,7 +134,7 @@ let time=0, NOW=performance.now(), started=false, paused=false;
 
 /* ---------- settings ---------- */
 const STORE='wanderfull-wandplay-v1';
-const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner'},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
+const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
 if((S.ver|0)<7){S.ver=7;S.thr=205;}if((S.ver|0)<9){S.ver=9;S.ai=false;S.thermal='corner';}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
@@ -341,14 +343,16 @@ function camProcess(){
   const w=T.w,h=T.h;
   T.px.drawImage(v,0,0,w,h);const d=T.px.getImageData(0,0,w,h).data;T.data=d;
   const thr=S.thr,lo=thr-60,bg=T.bg,bm=T.bm,raw=T.raw,mask=T.mask,lum=T.lum,ii=T.ii,W1=w+1;let nb=0;
-  // luminance + integral image (for local contrast)
+  // brightness + integral image (for local contrast). Infrared / light-up tip mode uses the brightest colour channel,
+  // because infrared looks purple to the iPad camera (red+blue bright, green dark) and LED tips are coloured.
+  const ir=S.irTip;
   for(let y=0,i=0,j=0;y<h;y++){let rs=0;const row=(y+1)*W1,prev=y*W1;
-    for(let x=0;x<w;x++,i++,j+=4){const g=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;lum[i]=g;rs+=g;ii[row+x+1]=ii[prev+x+1]+rs;}}
+    for(let x=0;x<w;x++,i++,j+=4){const r0=d[j],g0=d[j+1],b0=d[j+2];const g=ir?(r0>g0?(r0>b0?r0:b0):(g0>b0?g0:b0)):(r0*77+g0*150+b0*29)>>8;lum[i]=g;rs+=g;ii[row+x+1]=ii[prev+x+1]+rs;}}
   const R=7,ready=T.bgN>2;
   for(let y=0,i=0,j=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
     for(let x=0;x<w;x++,i++,j+=4){const g=lum[i];if(g<lo){raw[i]=0;bm[i]=0;continue;}
       const r=d[j],gg=d[j+1],b=d[j+2],mx=r>gg?(r>b?r:b):(gg>b?gg:b),mn=r<gg?(r<b?r:b):(gg<b?gg:b);
-      const br=(mx>=thr&&mn>=lo)?1:0;raw[i]=br;nb+=br;if(!br||mask[i]){bm[i]=0;continue;}
+      const br=(mx>=thr&&(ir||mn>=lo))?1:0;raw[i]=br;nb+=br;if(!br||mask[i]){bm[i]=0;continue;}
       const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1);const loc=(ii[y1*W1+x1]-ii[y0*W1+x1]-ii[y1*W1+x0]+ii[y0*W1+x0])/((x1-x0)*(y1-y0));
       // bright spot on a darker surround, and not part of the learned (static) room
       bm[i]=(g-loc>=30&&(!ready||g-bg[i]>=22||(T.trk&&Math.abs(x-T.trk.x)<20&&Math.abs(y-T.trk.y)<20)))?1:0;}}
@@ -899,7 +903,7 @@ function bindCheckLate(id,key){const el=$(id);el.checked=!!S[key];el.onchange=()
 function bindRange(id,key,fmt,after){const el=$(id),v=$(id+'V');el.value=S[key];const show=()=>{if(v)v.textContent=fmt(S[key]);};show();el.oninput=()=>{S[key]=+el.value;show();save();after&&after();};}
 bindRange('thr','thr',x=>x);bindRange('reach','reach',x=>x.toFixed(1)+'×');bindRange('vol','vol',x=>Math.round(x*100)+'%',()=>{if(A.m)A.m.gain.value=S.vol;});
 function bindCheck(id,key,after){const el=$(id);el.checked=!!S[key];el.onchange=()=>{S[key]=el.checked;save();after&&after();};}
-bindCheck('useCam','useCam',()=>{if(S.useCam&&started)camStart();else camStop();});bindCheck('mirror','mirror',()=>T.v.classList.toggle('mir',S.mirror&&S.facing==='user'));bindCheck('test','test');bindCheck('glow','glow');bindCheck('ai','ai',()=>{if(T.on){aiInit();aiLoads();}});$('thermal').value=S.thermal;$('thermal').onchange=e=>{S.thermal=e.target.value;save();silC.style.display=S.thermal==='off'||!T.on?'none':'block';silC.classList.toggle('full',S.thermal==='full');if(T.on){aiInit();aiLoads();}};bindCheck('autoThr','autoThr');$('player').value=S.player;$('player').onchange=e=>{S.player=e.target.value;if(S.player==='little')S.ease='easy';if(S.player==='big')S.ease='normal';$('ease').value=S.ease;save();};bindCheck('torch','torch',()=>{if(S.useCam&&started)camStart();});bindCheck('music','music',()=>{if(A.mus)A.mus.gain.value=S.music?0.5:0;});
+bindCheck('useCam','useCam',()=>{if(S.useCam&&started)camStart();else camStop();});bindCheck('mirror','mirror',()=>T.v.classList.toggle('mir',S.mirror&&S.facing==='user'));bindCheck('test','test');bindCheck('glow','glow');bindCheck('ai','ai',()=>{if(T.on){aiInit();aiLoads();}});$('thermal').value=S.thermal;$('thermal').onchange=e=>{S.thermal=e.target.value;save();silC.style.display=S.thermal==='off'||!T.on?'none':'block';silC.classList.toggle('full',S.thermal==='full');if(T.on){aiInit();aiLoads();}};bindCheck('autoThr','autoThr');bindCheck('irTip','irTip',()=>{T.bgN=0;T.trk=null;T.acq=[];});$('player').value=S.player;$('player').onchange=e=>{S.player=e.target.value;if(S.player==='little')S.ease='easy';if(S.player==='big')S.ease='normal';$('ease').value=S.ease;save();};bindCheck('torch','torch',()=>{if(S.useCam&&started)camStart();});bindCheck('music','music',()=>{if(A.mus)A.mus.gain.value=S.music?0.5:0;});
 $('facing').value=S.facing;$('facing').onchange=e=>{S.facing=e.target.value;save();if(S.useCam&&started)camStart();};
 $('timer').value=String(S.timer);$('timer').onchange=e=>{S.timer=+e.target.value;save();};
 $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters'?'letters':sceneIdx,true);syncPanel();};
