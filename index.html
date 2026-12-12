@@ -131,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v23';
+const VER='v24';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -188,10 +188,11 @@ const sfx={
   clack(){if(!A.c)return;const t=now();noise(t,0.07,1600,900,3,0.4);tone(rnd(500,700),t,0.06,'square',0.04);},
   yawn(){if(!A.c)return;tone(420,now(),1.2,'triangle',0.1,200);}
 };
-// Background music. Play scenes rotate through five original styles, a new one every 2 minutes:
-// bouncy cartoon, island steel drums, 8-bit game, marching band, disco. Goodnight keeps the soft pads.
+// Background music. Play scenes rotate through fifteen original styles, each a 2-minute song:
+// bouncy, island, 8-bit, march, disco, reggae, hoedown, swing, circus, funky, samba, rock, bounce, surf, space.
+// A song lasts form*1920/bpm seconds, so bpm is always 16*form. Goodnight keeps the soft pads.
 const hz=s=>261.63*Math.pow(2,s/12),MKEY=[0,2,4,5,7];
-const CH={C:[0,4,7],F:[5,9,12],G:[7,11,14],Am:[9,12,16],G7:[7,11,17]};
+const CH={C:[0,4,7],F:[5,9,12],G:[7,11,14],Am:[9,12,16],G7:[7,11,17],Dm:[2,5,9],C7:[0,4,10]};
 const _=null;
 const MSTY=[
  {name:'bouncy',bpm:128,form:8,prog:['C','F','G','C','Am','F','G','C'],
@@ -220,7 +221,69 @@ const MSTY=[
   mel:[[_,_,12,_,14,12,_,9],[_,_,9,_,12,9,_,7],[_,_,12,_,14,16,_,14],[12,_,_,_,_,_,_,_],[_,_,16,_,17,16,_,12],[_,_,14,_,12,9,_,12],[_,_,11,_,14,17,_,14],[12,_,_,_,_,_,_,_]],
   beat(ti,i,ch,M){if(i%2===0)tone(120,ti,0.15,'sine',0.11,45,M);else noise(ti,0.12,8000,7000,1,0.03,M);if(i===2||i===6)clap(ti,M,0.18);
    tone(hz(ch[0]-12+(i%2?12:0)),ti,0.13,'sawtooth',0.045,0,M);if(i===3||i===7)for(const n of ch)tone(hz(n+12),ti,0.08,'square',0.02,0,M);},
-  lead(f,ti,M){tone(f,ti,0.3,'triangle',0.12,0,M);tone(f*2,ti,0.2,'sine',0.03,0,M);}}
+  lead(f,ti,M){tone(f,ti,0.3,'triangle',0.12,0,M);tone(f*2,ti,0.2,'sine',0.03,0,M);}},
+ {name:'reggae',bpm:112,form:7,prog:['C','Am','F','G','C','Am','F','G'],
+  mel:[[_,_,7,_,9,7,4,_],[_,_,4,_,7,4,0,_],[_,_,5,_,9,12,9,_],[7,_,_,_,11,_,7,_],[_,_,7,_,9,7,12,_],[_,_,12,_,9,7,4,_],[5,_,9,_,12,_,14,_],[11,_,_,_,7,_,_,_]],
+  beat(ti,i,ch,M){if(i===0||i===3)tone(hz(ch[0]-24+(i===3?7:0)),ti,0.32,'sine',0.2,0,M);if(i===4){tone(110,ti,0.18,'sine',0.12,45,M);noise(ti,0.05,1200,1000,3,0.12,M);}   // one drop
+   noise(ti,0.03,7500,7000,2,i%2?0.018:0.028,M);if(i===2||i===6)for(const n of ch)tone(hz(n),ti,0.07,'square',0.022,0,M);                          // skank
+   if(i%2===1)tone(hz(ch[0]+12),ti,0.05,'triangle',0.03,0,M);},                                                                                 // organ bubble
+  lead(f,ti,M){tone(f,ti,0.3,'triangle',0.1,0,M);tone(f,ti,0.25,'sawtooth',0.018,0,M);}},                                                      // melodica
+ {name:'hoedown',bpm:144,form:9,prog:['C','C','F','C','G','G','C','C'],
+  mel:[[12,14,16,14,12,_,7,_],[12,14,16,19,16,_,12,_],[17,16,14,12,9,_,12,_],[16,_,12,_,7,_,12,_],[14,12,11,12,14,_,11,_],[7,9,11,14,17,_,14,_],[16,14,12,14,16,_,19,_],[12,_,7,_,12,_,_,_]],
+  beat(ti,i,ch,M){if(i===0||i===4){tone(hz((i===0?ch[0]:ch[0]+7)-24),ti,0.2,'triangle',0.2,0,M);tone(120,ti,0.1,'sine',0.07,50,M);}
+   if(i===2||i===6){for(const n of ch)tone(hz(n),ti,0.08,'triangle',0.045,0,M);noise(ti,0.07,2500,1800,0.8,0.07,M);}                         // boom-chick
+   tone(hz(ch[i%3]+12+(i%4===3?12:0)),ti,0.12,'square',0.014,0,M);},                                                                            // banjo roll
+  lead(f,ti,M){tone(f,ti,0.22,'sawtooth',0.035,0,M);tone(f,ti,0.22,'triangle',0.07,0,M);}},                                                    // fiddle
+ {name:'swing',bpm:128,form:8,swing:0.3,prog:['C','Am','Dm','G','C','Am','G','C'],
+  mel:[[4,_,7,9,_,7,4,_],[9,_,12,_,9,7,4,_],[5,_,9,12,_,9,5,_],[11,_,7,_,2,_,_,_],[4,7,9,12,_,9,7,_],[12,_,9,_,7,_,4,_],[2,5,7,_,11,_,14,_],[12,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M){if(i%2===0)tone(hz([ch[0],ch[1],ch[2],ch[1]][i/2]-24),ti,0.24,'triangle',0.2,0,M);                                       // walking bass
+   noise(ti,i%2?0.05:0.12,9000,8000,1.5,i%2?0.015:0.03,M);if(i===2||i===6)noise(ti,0.1,2200,1500,0.6,0.06,M);                                   // ride, brushes
+   if(i===3||i===6)for(const n of ch)tone(hz(n),ti,0.14,'sine',0.05,0,M);},                                                                     // piano comp
+  lead(f,ti,M){tone(f,ti,0.3,'sawtooth',0.03,0,M);tone(f,ti,0.3,'sine',0.09,0,M);}},                                                           // muted trumpet
+ {name:'circus',bpm:160,form:10,prog:['C','G7','G7','C','C','G7','G7','C'],
+  mel:[[7,_,4,_,7,_,12,_],[11,_,7,_,5,_,2,_],[5,_,7,_,11,_,14,_],[12,_,7,_,4,_,_,_],[7,9,7,4,7,9,7,4],[5,7,5,2,5,7,5,2],[2,4,5,7,11,_,14,_],[12,_,_,_,0,_,_,_]],
+  beat(ti,i,ch,M){if(i%2===0)tone(hz((i%4===0?ch[0]:ch[0]-5)-12),ti,0.15,'triangle',0.18,0,M);                                                // oom
+   else for(const n of ch)tone(hz(n),ti,0.07,'triangle',0.04,0,M);if(i===0||i===4)tone(110,ti,0.12,'sine',0.08,50,M);if(i%4===2)noise(ti,0.05,4000,3000,0.8,0.04,M);},
+  lead(f,ti,M){tone(f,ti,0.18,'square',0.035,0,M);tone(f,ti,0.2,'sine',0.08,0,M);}},                                                           // calliope
+ {name:'funky',vol:1.5,bpm:96,form:6,swing:0.12,prog:['C7','C7','F','F','C7','C7','G','F'],
+  mel:[[12,_,_,10,12,_,7,_],[_,_,10,_,7,_,4,_],[12,_,_,10,12,_,9,_],[_,_,12,_,9,_,5,_],[12,_,_,10,12,_,7,_],[_,_,10,_,12,_,15,_],[14,_,11,_,7,_,_,_],[9,_,12,_,_,_,_,_]],
+  beat(ti,i,ch,M,e){if(i===0||i===3||i===5)tone(130,ti,0.15,'sine',0.1,45,M);if(i===2||i===6)clap(ti,M,0.2);
+   noise(ti,0.03,8000,7500,2,0.025,M);noise(ti+e/2,0.02,8000,7500,2,0.012,M);                                                                   // 16th hats
+   const b=[0,_,_,12,0,_,10,_][i];if(b!==null)tone(hz(ch[0]-24+b),ti,0.14,'sawtooth',0.07,0,M);                                                // slap bass
+   if(i===1||i===5)for(const n of ch)tone(hz(n+12),ti,0.05,'square',0.02,0,M);},                                                               // clav
+  lead(f,ti,M){tone(f*0.97,ti,0.28,'triangle',0.11,f,M);tone(f*2,ti,0.1,'sine',0.02,0,M);}},
+ {name:'samba',bpm:128,form:8,prog:['C','F','G','C','Am','Dm','G','C'],
+  mel:[[12,_,12,14,_,12,9,_],[9,_,12,_,14,_,12,_],[11,_,14,_,11,_,7,_],[12,_,_,_,16,_,_,_],[16,_,16,14,_,12,9,_],[9,_,5,_,9,_,12,_],[14,_,11,_,7,_,11,_],[12,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M,e){if(i===0)tone(75,ti,0.25,'sine',0.1,50,M);if(i===4)tone(75,ti,0.35,'sine',0.2,45,M);                                      // surdo
+   if(i===0||i===3||i===4||i===7)tone(hz((i===3||i===7?ch[0]+7:ch[0])-24),ti,0.15,'triangle',0.16,0,M);
+   noise(ti,0.03,6500,6000,1.5,0.03,M);noise(ti+e/2,0.025,6500,6000,1.5,0.018,M);                                                               // ganza
+   if(i===1||i===3)tone(1320,ti,0.08,'square',0.02,0,M);if(i===6)tone(990,ti,0.08,'square',0.02,0,M);                                         // agogo
+   if(i===2||i===5||i===7)noise(ti,0.04,3500,3000,3,0.06,M);},                                                                                 // tamborim
+  lead(f,ti,M){tone(f*2,ti,0.24,'sine',0.08,0,M);tone(f*4,ti,0.08,'sine',0.012,0,M);}},                                                       // whistle
+ {name:'rock',vol:1.3,bpm:144,form:9,prog:['C','C','F','G','C','C','F','G'],
+  mel:[[12,_,12,_,14,_,16,_],[16,_,14,_,12,_,7,_],[9,_,12,_,17,_,16,_],[14,_,_,_,11,_,_,_],[12,_,12,_,14,_,16,_],[19,_,16,_,12,_,16,_],[17,_,16,_,14,_,12,_],[14,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M,e,bar){if(i===0||i===3||i===4)tone(140,ti,0.15,'sine',0.13,45,M);if(i===2||i===6){noise(ti,0.14,1800,900,0.6,0.2,M);tone(200,ti,0.08,'triangle',0.06,150,M);}
+   noise(ti,0.03,9000,8500,2,0.02,M);if(bar%4===3&&i>=6)noise(ti+e/2,0.1,900,300,0.8,0.12,M);
+   tone(hz(ch[0]-12),ti,0.12,'sawtooth',0.035,0,M);tone(hz(ch[0]-5),ti,0.12,'sawtooth',0.025,0,M);},                                         // power chord chug
+  lead(f,ti,M){tone(f,ti,0.25,'square',0.04,0,M);tone(f*1.005,ti,0.25,'sawtooth',0.025,0,M);}},
+ {name:'bounce',bpm:96,form:6,swing:0.18,prog:['Am','F','C','G','Am','F','C','G'],
+  mel:[[_,_,16,_,12,_,9,_],[_,_,12,_,9,_,5,_],[_,_,16,_,19,_,16,_],[14,_,_,11,_,_,7,_],[_,_,16,_,12,_,9,_],[_,_,17,_,16,_,12,_],[16,_,12,_,7,_,12,_],[14,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M){if(i===0||i===5)tone(150,ti,0.22,'sine',0.14,45,M);if(i===2||i===6)clap(ti,M,0.22);noise(ti,0.025,8500,8000,2,i%2?0.015:0.025,M);
+   if(i===0||i===3||i===5)tone(hz(ch[0]-24),ti,0.35,'sine',0.2,0,M);                                                                          // sub bass
+   if(i===4)for(const n of ch)tone(hz(n),ti,0.3,'triangle',0.035,0,M);},
+  lead(f,ti,M){tone(f,ti,0.18,'sine',0.13,0,M);tone(f*4,ti,0.05,'sine',0.025,0,M);}},                                                         // marimba
+ {name:'surf',bpm:160,form:10,prog:['C','C','F','F','G','F','C','G'],
+  mel:[[7,_,7,9,7,_,4,_],[0,_,4,_,7,_,_,_],[9,_,9,12,9,_,5,_],[9,_,12,_,14,_,_,_],[14,_,14,11,7,_,11,_],[12,_,9,_,5,_,9,_],[7,_,4,_,0,_,4,_],[2,_,7,_,11,_,_,_]],
+  beat(ti,i,ch,M,e,bar){tone(hz(ch[0]-24+(i===6?7:i===7?9:0)),ti,0.1,'triangle',i%2?0.1:0.16,0,M);                                         // galloping bass
+   if(i===0||i===4)tone(120,ti,0.12,'sine',0.1,50,M);if(i===2||i===6)noise(ti,0.1,2000,1200,0.7,0.12,M);noise(ti,0.03,8000,7500,2,0.018,M);
+   if(bar%4===3&&i>=4)tone(220-i*15,ti,0.1,'sine',0.1,90,M);},                                                                                 // tom fill
+  lead(f,ti,M){tone(f*1.02,ti,0.3,'sawtooth',0.03,f,M);tone(f,ti,0.3,'triangle',0.08,f*0.99,M);}},                                           // twangy guitar
+ {name:'space',bpm:112,form:7,prog:['Am','F','C','G','Am','F','G','G'],
+  mel:[[16,_,_,12,_,_,9,_],[17,_,_,12,_,_,9,_],[16,_,19,_,16,_,12,_],[14,_,_,_,11,_,_,_],[12,_,16,_,21,_,16,_],[17,_,16,_,12,_,9,_],[11,_,14,_,19,_,14,_],[14,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M,e){if(i%2===0)tone(125,ti,0.15,'sine',0.11,45,M);if(i===2||i===6)clap(ti,M,0.14);noise(ti+e/2,0.03,9000,8500,2,0.02,M);
+   if(i%2===0)tone(hz(ch[0]-12),ti,e*1.8,'sawtooth',0.035,0,M);
+   for(let k=0;k<2;k++)tone(hz(ch[(i*2+k)%3]+12+(i>=4?12:0)),ti+k*e/2,e/2*0.9,'square',0.016,0,M);},                                       // arpeggiator
+  lead(f,ti,M){tone(f*0.94,ti,0.32,'sine',0.11,f,M);tone(f*2,ti,0.2,'triangle',0.02,0,M);}}
 ];
 function clap(t,M,v){noise(t,0.09,1800,1300,1.4,v,M);noise(t+0.012,0.07,2400,1600,1.6,v*0.45,M);}
 function music(){
@@ -237,13 +300,13 @@ function music(){
   if(A.sty===undefined){A.sty=0;A.sbar=0;}
   let st=MSTY[A.sty];
   if(A.sbar>=st.form*8){A.sty=(A.sty+1)%MSTY.length;A.sbar=0;st=MSTY[A.sty];}
-  const FORMS={7:['intro','A','A2','bridge','A','keyA','outro'],8:['intro','A','A2','bridge','A','keyA','keyA2','outro'],9:['intro','A','A2','bridge','A','A2','keyA','keyA2','outro']};
+  const FORMS={6:['intro','A','bridge','A','keyA','outro'],10:['intro','A','A2','bridge','A','A2','bridge','keyA','keyA2','outro'],7:['intro','A','A2','bridge','A','keyA','outro'],8:['intro','A','A2','bridge','A','keyA','keyA2','outro'],9:['intro','A','A2','bridge','A','A2','keyA','keyA2','outro']};
   const part=FORMS[st.form][Math.floor(A.sbar/8)],bar=A.sbar%8,up=part.startsWith('key')?2:0;
   const e=60/st.bpm/2,key=MKEY[A.sty%5]+up,ch=CH[st.prog[bar]].map(x=>x+key);
-  const M=c.createGain();M.connect(A.mus);const barLen=8*e;
-  if(part==='outro'){const g0=Math.max(0.05,1-bar/8),g1=Math.max(0.02,1-(bar+1)/8);M.gain.setValueAtTime(g0,t);M.gain.linearRampToValueAtTime(g1,t+barLen);}
-  else if(part==='intro'&&bar<2){M.gain.setValueAtTime(0.4+bar*0.3,t);M.gain.linearRampToValueAtTime(0.7+bar*0.3,t+barLen);}
-  for(let i=0;i<8;i++){const ti=t+i*e;
+  const M=c.createGain(),V=st.vol||1;M.gain.value=V;M.connect(A.mus);const barLen=8*e;
+  if(part==='outro'){const g0=Math.max(0.05,1-bar/8),g1=Math.max(0.02,1-(bar+1)/8);M.gain.setValueAtTime(g0*V,t);M.gain.linearRampToValueAtTime(g1*V,t+barLen);}
+  else if(part==='intro'&&bar<2){M.gain.setValueAtTime((0.4+bar*0.3)*V,t);M.gain.linearRampToValueAtTime((0.7+bar*0.3)*V,t+barLen);}
+  for(let i=0;i<8;i++){const ti=t+i*e+(st.swing&&i%2?e*st.swing:0);
     if(!(part==='intro'&&bar<4&&i%2===1))st.beat(ti,i,ch,M,e,bar);    // intro: the band comes in bit by bit
     const m=st.mel[bar][i];
     if(part==='A'||part==='keyA'||(part==='outro'&&bar<4)){if(m!==null)st.lead(hz(m+key+12),ti,M);}
