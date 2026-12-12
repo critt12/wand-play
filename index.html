@@ -131,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v21';
+const VER='v22';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -380,13 +380,19 @@ async function camStart(){
   if(gen!==camGen){st.getTracks().forEach(t=>t.stop());return;}
   camStage('camera allowed, starting picture');
   const v=T.v;v.muted=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.srcObject=st;T.stream=st;
-  v.style.display='block';silC.style.display=S.thermal==='off'?'none':'block';silC.classList.toggle('full',S.thermal==='full');T.bgN=0;
+  v.style.display='block';silC.style.display='none';silC.classList.toggle('full',S.thermal==='full');T.bgN=0;
   try{const tr=st.getVideoTracks()[0];T.track=tr;const c=tr.getCapabilities?tr.getCapabilities():{};T.caps=c;const se=tr.getSettings?tr.getSettings():{};T.capsTxt=`${se.width||'?'}x${se.height||'?'} @${se.frameRate?Math.round(se.frameRate):'?'}fps`+(c.torch?' · torch available':'');T.torchOn=false;}catch(e){}
   const pp=v.play();if(pp&&pp.catch)pp.catch(e=>{T.playErr=e&&e.name;});
-  T.on=true;T.err='';T.trk=null;T.acq=[];T.bgN=0;T.total=0;T.startAt=performance.now();T.newFrame=true;
+  T.lastFrameAt=0;T.on=true;T.err='';T.trk=null;T.acq=[];T.bgN=0;T.total=0;T.startAt=performance.now();T.newFrame=true;
   if(v.requestVideoFrameCallback&&!T.rvfcOn){T.rvfcOn=true;const cb=()=>{T.newFrame=true;v.requestVideoFrameCallback(cb);};v.requestVideoFrameCallback(cb);}
 }
 // live status while the camera starts
+// show the camera picture only while live frames are really arriving
+function camLive(){return T.on&&!!T.stream&&(!T.track||T.track.readyState==='live')&&NOW-(T.lastFrameAt||-1e9)<1500;}
+function camVis(){
+  if(T.on&&T.track&&T.track.readyState==='ended'){camStop();if(S.useCam&&document.visibilityState==='visible')setTimeout(()=>{if(S.useCam&&!T.on)camStart();},800);}
+  const d=camLive()&&S.thermal!=='off'?'block':'none';if(silC.style.display!==d)silC.style.display=d;
+}
 function camStatus(){
   if(!T.starting)return;const sec=(NOW-T.starting)/1000;
   if(T.on&&T.total>0){T.starting=0;$('camBtn').style.display='none';return;}
@@ -401,6 +407,7 @@ function camProcess(){
   T.fresh=false;const v=T.v;if(!T.on)return;if(v.readyState<2||!v.videoWidth){if(v.paused&&NOW-(T.lastPlayTry||0)>1000){T.lastPlayTry=NOW;v.play().catch(()=>{});}return;}
   if(T.rvfcOn){if(!T.newFrame)return;T.newFrame=false;}else{if(NOW-(T.lastProc||0)<15)return;T.lastProc=NOW;}
   if(v.paused){v.play().catch(()=>{});}
+  T.lastFrameAt=NOW;
   if(!S.torch&&T.torchOn&&T.track){T.torchOn=false;T.track.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});}
   // torch (rear camera) once frames flow
   if(S.torch&&!T.torchOn&&T.caps&&T.caps.torch&&T.total>3){T.torchOn=true;T.track.applyConstraints({advanced:[{torch:true}]}).catch(()=>{T.torchOn=false;});}
@@ -1213,7 +1220,7 @@ function drawWands(){const list=[ARM()?armWand:camWand,...handWands,...touchWand
 /* ---------- test overlay ---------- */
 const tcv=document.createElement('canvas');tcv.width=160;tcv.height=120;
 let gestFlash=0;
-function drawTest(){if(!S.test)return;const w=Math.min(W*0.32,320),h=w*0.75,x=W-SA.r-w-10,y=H-SA.b-h-10;drawThumb(tcv,S.mirror);ctx.globalAlpha=0.92;ctx.drawImage(tcv,x,y,w,h);ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
+function drawTest(){if(!S.test||!camLive())return;const w=Math.min(W*0.32,320),h=w*0.75,x=W-SA.r-w-10,y=H-SA.b-h-10;drawThumb(tcv,S.mirror);ctx.globalAlpha=0.92;ctx.drawImage(tcv,x,y,w,h);ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(x,y-44,w,42);ctx.fillStyle='#fff';ctx.font='13px ui-monospace,Menlo,monospace';ctx.fillText(`cam ${T.fps|0} fps  bright ${(T.bright*100).toFixed(2)}%`,x+6,y-26);ctx.fillText(`tip ${T.res&&camWand.active?T.res.n+' px':'none'}  last move: ${lastGesture}`,x+6,y-9);
   if(gestFlash>0){ctx.globalAlpha=Math.min(1,gestFlash);ctx.fillStyle='#fff';ctx.font=`bold ${6*U|0}px sans-serif`;ctx.textAlign='center';ctx.fillText(lastGesture,W/2,SA.t+10*U);ctx.textAlign='start';ctx.globalAlpha=1;}}
 
@@ -1298,7 +1305,7 @@ function frameBody(){
   NOW=performance.now();let dtms=NOW-lastF;lastF=NOW;const dt=Math.min(0.05,dtms/1000);
   ema=ema*0.95+dtms*0.05;if(ema>40&&DPR>1){slowT+=dt;if(slowT>2){DPR=1;resize();slowT=0;}}else slowT=0;
   // camera
-  try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();
+  try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();camVis();
   if(noteT&&NOW>noteT){noteT=0;$('note').style.display='none';}
   if(NOW-T.fpsT>1000){T.fps=T.frames*1000/(NOW-T.fpsT);T.frames=0;T.fpsT=NOW;}
   if(T.fresh){T.fresh=false;const p=camToScreen(T.res);if(!camWand.active){camWand.fx.reset();camWand.fy.reset();}wandSeen(camWand,camWand.fx.f(p.x,NOW),camWand.fy.f(p.y,NOW));if(ARM())armTip(T.res);}
