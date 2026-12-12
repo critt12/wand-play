@@ -38,7 +38,14 @@ canvas#c{position:fixed;inset:0;display:block}
 .card input[type=checkbox]{width:26px;height:26px}
 .card select,.card button{font-size:16px;min-height:44px;border-radius:12px;border:1px solid #c9c3e6;background:#f2efff;color:#1d1b2e;padding:0 14px}
 .card button.big{background:#ffc83d;border-color:#e0a514;font-weight:700;font-size:18px;width:100%}
-.row{display:flex;gap:8px;flex-wrap:wrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.big3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 10px}
+.card .big3 button{min-height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:17px;font-weight:600;border-radius:18px;border:2px solid #c9c3e6}
+.big3 span{font-size:30px}.big3 b{font-size:14px;font-weight:700;color:#5b5675}
+.card .big3 button.on{background:#d7f8de;border-color:#2fa84f}.big3 button.on b{color:#1d7a37}
+.card .tg.on,.card .seg button.on{background:#d7f8de;border-color:#2fa84f;font-weight:700}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.card .seg button{flex:1;min-width:110px}
+.card details{margin-top:16px;border-top:1px solid #e3def5;padding-top:8px}.card summary{font-size:17px;font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer}
 #thumb{width:100%;max-width:400px;aspect-ratio:4/3;background:#000;border-radius:12px;display:block}
 .stat{font:13px/1.4 ui-monospace,Menlo,monospace;color:#4a4566;margin:6px 0}
 .card p,.card li{font-size:15px;margin:6px 0}
@@ -60,74 +67,70 @@ canvas#c{position:fixed;inset:0;display:block}
 <button id="gear" aria-label="Grown-up settings (hold)"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.9 2.1l-1.9-.3a7 7 0 00-.8-1.9l1.1-1.6-1.6-1.6-1.6 1.1a7 7 0 00-1.9-.8l-.3-1.9h-2.2l-.3 1.9a7 7 0 00-1.9.8L7.9 5.2 6.3 6.8l1.1 1.6a7 7 0 00-.8 1.9l-1.9.3v2.2l1.9.3c.2.7.4 1.3.8 1.9l-1.1 1.6 1.6 1.6 1.6-1.1c.6.4 1.2.6 1.9.8l.3 1.9h2.2l.3-1.9c.7-.2 1.3-.4 1.9-.8l1.6 1.1 1.6-1.6-1.1-1.6c.4-.6.6-1.2.8-1.9l1.9-.3z"/></svg></span></button>
 <div id="panel" hidden>
  <div class="card">
-  <h2>Grown-up settings</h2>
-  <button class="big" id="resume">Back to play</button>
-  <h3>Game</h3>
-  <label>Play <select id="mode"><option value="letters">Letter magic, with a play break every 3 letters</option><option value="free">Free play only</option></select></label>
-  <label>Tracing <select id="ease"><option value="easy">Easy (wide path)</option><option value="normal">Normal</option></select></label>
-  <label><input type="checkbox" id="speech"> Say the letters and words out loud</label>
-  <h3>Start at letter</h3>
-  <div class="row" id="letterPick"></div>
-  <h3>Scene</h3>
-  <div class="row" id="scenes"></div>
-  <h3>Wand camera</h3>
+  <button class="big" id="resume">▶ Back to play</button>
+  <div class="big3">
+   <button id="bCam"><span>📷</span>Camera<b></b></button>
+   <button id="bFlip"><span>🔄</span>Flip camera<b></b></button>
+   <button id="bLight"><span>🔦</span>Light<b></b></button>
+  </div>
   <canvas id="thumb" width="160" height="120"></canvas>
   <div class="stat" id="camStat">Camera off</div>
-  <label><input type="checkbox" id="useCam"> Use the wand camera</label>
-  <button id="tvSetup">Play on the TV: back camera faces him, flashlight on, screen mirrored to the TV</button>
-  <label>Wand mode <select id="wandMode"><option value="tip">Tip tracking: the glowing tip moves the magic</option><option value="arm">Arm + flash: his hand moves the magic, a flash of the tip casts the spell</option></select></label>
-  <button id="camRestart">Restart camera</button>
-  <label>Who is playing <select id="player"><option value="little">Little kid (2–3): biggest paths, easiest moves</option><option value="both">Kid + grown-up together</option><option value="big">Grown-up: tighter paths, bigger moves</option></select></label>
-  <label>Camera view <select id="thermal"><option value="corner">Thermal view in the corner</option><option value="full">Thermal view over the whole game (see-through)</option><option value="off">Hidden</option></select></label>
-  <label><input type="checkbox" id="ai"> AI helper: sees hands, finds the wand faster, bare hands can play</label>
-  <label><input type="checkbox" id="irTip"> Infrared light or light-up tip (sees the purple glow of infrared and coloured tip lights)</label>
-  <label><input type="checkbox" id="autoThr"> Auto-tune brightness (learns how bright the wand tip is)</label>
-  <label><input type="checkbox" id="glow"> Screen light (white frame lights up the wand tip, best within 1–2 m)</label>
-  <label><input type="checkbox" id="torch"> Back camera: turn on its flashlight, if this device has one (best way to light the wand)</label>
-  <div class="stat">Tips: put a light right beside the camera (selfie ring light around it is best). Turn off Center Stage in Control Center. Dim lamps behind him.</div>
-  <label>Camera <select id="facing"><option value="user">Front (selfie) camera</option><option value="environment">Back camera</option></select></label>
-  <label><input type="checkbox" id="mirror"> Mirror left and right (keep on whenever the camera faces the player, front or back)</label>
-  <label>Brightness needed <input type="range" id="thr" min="150" max="255" step="1"><span class="v" id="thrV"></span></label>
-  <label>Reach <input type="range" id="reach" min="1" max="3" step="0.1"><span class="v" id="reachV"></span></label>
-  <p>Reach: higher means small wand moves cover the whole screen.</p>
-  <div class="row"><button id="ignore">Ignore lights the camera sees now</button><button id="clearIgnore">Clear ignored</button></div>
-  <label><input type="checkbox" id="test"> Test view (camera picture and readings on screen)</label>
+  <h3>Wand</h3>
+  <div class="seg" data-k="wandMode"><button data-v="tip">✨ Tip moves the magic</button><button data-v="arm">💪 Arm moves, flash casts</button></div>
+  <div class="row">
+   <button class="tg" data-k="irTip">🟣 Light-up tip</button>
+   <button class="tg" data-k="ai">✋ Hands play</button>
+   <button class="tg" data-k="mirror">↔️ Mirror</button>
+   <button class="tg" data-k="glow">⬜ Screen light</button>
+  </div>
+  <h3>Game</h3>
+  <div class="seg" data-k="mode"><button data-v="letters">🔤 Letters + play</button><button data-v="free">🎈 Free play</button></div>
+  <div class="row" id="scenes"></div>
   <h3>Sound</h3>
+  <div class="row">
+   <button class="tg" data-k="music">🎵 Music</button>
+   <button class="tg" data-k="speech">🗣️ Talking</button>
+  </div>
   <label>Volume <input type="range" id="vol" min="0" max="1" step="0.05"><span class="v" id="volV"></span></label>
-  <label><input type="checkbox" id="music"> Soft background music</label>
-  <h3>Play time</h3>
-  <label>Goodnight after <select id="timer"><option value="0">No limit</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
-  <div class="stat" id="timeLeft"></div>
-  <button id="keep">Start the play time again</button>
-  <h3>Setup tips</h3>
-  <ul>
-   <li>Dim the room. Bright lamps and windows behind the player confuse the camera; use "Ignore lights" for any that stay.</li>
-   <li>Put the iPhone flashlight (or any small light) touching the edge of the iPad, right next to the front camera, pointing at the player.</li>
-   <li>Play on the TV: tap "Play on the TV", stand the iPad on the TV stand with the back camera facing him, then swipe down from the top-right corner, tap Screen Mirroring and pick the TV (Apple TV or an AirPlay TV). A Lightning to HDMI adapter (Apple Lightning Digital AV Adapter) has less delay than wireless mirroring.</li>
-   <li>Arm + flash (Wand mode): his hand moves the magic, like a dance game, and the moment the camera sees the tip flash the spell goes off. Draw a circle or wave and then flash for that spell; a flash alone casts the scene's big spell. Downloads the 8 MB hand model the first time.</li>
-   <li>Light-up tip: a small frosted LED on the wand tip is the brightest, steadiest thing the camera can follow (a coloured LED works best; infrared shows up purple). An infrared light taped right beside the front camera can also light the shiny tip. Turn on "Infrared light or light-up tip" for either.</li>
-   <li>Play 1 to 2.5 m from the iPad. The tip glows only when it points at the iPad, so point and wave toward the screen.</li>
-   <li>AI helper: a bare hand in front of the camera is a pointer too (✋). Little kids can play without the wand, and the grown-up keeps the wand. It runs on the iPad; no video leaves it. First start downloads 23 MB.</li>
-    <li>Your finger on the screen is a second wand (blue sparkles), so you can play together.</li>
-   <li>Lock the iPad to this game: Settings, Accessibility, Guided Access, then triple-click the top button while playing.</li>
-  </ul>
-  <h3>Moves</h3>
-  <ul>
-   <li>Letter magic: start on the green dot and follow the smiling star along each line, in the order and direction preschool handwriting teaches (top to bottom, left to right). Finished letters come alive and are named out loud.</li>
-   <li>Point at things or swipe through them: bubbles pop, fruit gets sliced, block towers get knocked down, balls get kicked into the goal, cars zoom.</li>
-   <li>Wave side to side: everyone dances (rainbow).</li>
-   <li>Circle: fireworks, lightning bolts, car spins.</li>
-   <li>Swoosh up: a hero flies up, cars jump, stars shoot. Swoosh down: meteor shower, confetti, crash boom.</li>
-  </ul>
-  <h3>Progress</h3>
-  <div class="stat" id="prog"></div>
-  <button id="resetFriends">Reset stars, friends and letters</button>
+  <details>
+   <summary>More settings</summary>
+   <h3>Who is playing</h3>
+   <div class="seg" data-k="player"><button data-v="little">Little kid</button><button data-v="both">Together</button><button data-v="big">Grown-up</button></div>
+   <h3>Body view</h3>
+   <div class="seg" data-k="thermal"><button data-v="corner">Corner</button><button data-v="full">Whole screen</button><button data-v="off">Hidden</button></div>
+   <h3>Goodnight after</h3>
+   <div class="seg" data-k="timer" data-num="1"><button data-v="0">No limit</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="45">45 min</button><button data-v="60">60 min</button></div>
+   <div class="row"><span class="stat" id="timeLeft"></span><button id="keep">Restart play time</button></div>
+   <h3>Start at letter</h3>
+   <div class="row" id="letterPick"></div>
+   <h3>Wand tuning</h3>
+   <div class="row">
+    <button class="tg" data-k="autoThr">Auto brightness</button>
+    <button class="tg" data-k="test">Test view</button>
+    <button id="ignore">Ignore lights it sees now</button>
+    <button id="clearIgnore">Clear ignored</button>
+    <button id="camRestart">Restart camera</button>
+   </div>
+   <label>Brightness needed <input type="range" id="thr" min="150" max="255" step="1"><span class="v" id="thrV"></span></label>
+   <label>Reach <input type="range" id="reach" min="1" max="3" step="0.1"><span class="v" id="reachV"></span></label>
+   <div class="stat" id="camDetail"></div>
+   <h3>Tips</h3>
+   <ul>
+    <li>Light goes right beside the camera. Dim lamps behind him.</li>
+    <li>On the TV: flip to the back camera, stand the iPad facing him, then Control Center → Screen Mirroring.</li>
+    <li>Arm + flash: his hand moves the magic, a flash of the tip casts the spell.</li>
+    <li>Your finger on the screen is a second wand.</li>
+   </ul>
+   <h3>Progress</h3>
+   <div class="stat" id="prog"></div>
+   <button id="resetFriends">Reset stars, friends and letters</button>
+  </details>
  </div>
 </div>
 <script>
 {
 'use strict';
-const VER='v12';
+const VER='v13';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -944,24 +947,41 @@ function closePanel(){$('panel').hidden=true;paused=false;lastAct=time;audioInit
 $('resume').onclick=closePanel;
 $('letterPick').innerHTML=LET.map((d,i)=>`<button data-l="${i}" style="min-width:44px">${d.c}</button>`).join('');
 $('letterPick').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.letter=+b.dataset.l;save();closePanel();if(!started){$('go').click();}goScene('letters');};
-$('mode').value=S.mode;$('mode').onchange=e=>{S.mode=e.target.value;save();};
-$('ease').value=S.ease;$('ease').onchange=e=>{S.ease=e.target.value;save();};
-bindCheckLate('speech','speech');
 $('scenes').innerHTML='<button data-i="letters">Letter magic</button>'+SCENE_ICONS.map((n,i)=>`<button data-i="${i}">${n}</button>`).join('')+'<button data-i="night-night">Goodnight</button>';
 $('scenes').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=b.dataset.i;closePanel();if(!started){$('go').click();}goScene(i==='night-night'||i==='letters'?i:+i);};
-function bindCheckLate(id,key){const el=$(id);el.checked=!!S[key];el.onchange=()=>{S[key]=el.checked;save();};}
 function bindRange(id,key,fmt,after){const el=$(id),v=$(id+'V');el.value=S[key];const show=()=>{if(v)v.textContent=fmt(S[key]);};show();el.oninput=()=>{S[key]=+el.value;show();save();after&&after();};}
 bindRange('thr','thr',x=>x);bindRange('reach','reach',x=>x.toFixed(1)+'×');bindRange('vol','vol',x=>Math.round(x*100)+'%',()=>{if(A.m)A.m.gain.value=S.vol;});
-function bindCheck(id,key,after){const el=$(id);el.checked=!!S[key];el.onchange=()=>{S[key]=el.checked;save();after&&after();};}
-bindCheck('useCam','useCam',()=>{if(S.useCam&&started)camStart();else camStop();});bindCheck('mirror','mirror',()=>T.v.classList.toggle('mir',S.mirror));bindCheck('test','test');bindCheck('glow','glow');bindCheck('ai','ai',()=>{if(T.on){aiInit();aiLoads();}});$('thermal').value=S.thermal;$('thermal').onchange=e=>{S.thermal=e.target.value;save();silC.style.display=S.thermal==='off'||!T.on?'none':'block';silC.classList.toggle('full',S.thermal==='full');if(T.on){aiInit();aiLoads();}};bindCheck('autoThr','autoThr');$('tvSetup').onclick=()=>{S.facing='environment';S.mirror=true;S.torch=true;S.useCam=true;save();$('facing').value='environment';$('mirror').checked=true;$('torch').checked=true;$('useCam').checked=true;T.noTorchSaid=false;camStart();showNote('Back camera on. Stand the iPad with its back camera facing him, then Control Center, Screen Mirroring, and pick your TV.',10);};$('wandMode').value=S.wandMode;$('wandMode').onchange=e=>{S.wandMode=e.target.value;save();armWand.active=false;if(T.on){aiInit();aiLoads();}};bindCheck('irTip','irTip',()=>{T.bgN=0;T.trk=null;T.acq=[];});$('player').value=S.player;$('player').onchange=e=>{S.player=e.target.value;if(S.player==='little')S.ease='easy';if(S.player==='big')S.ease='normal';$('ease').value=S.ease;save();};bindCheck('torch','torch',()=>{if(S.useCam&&started)camStart();});bindCheck('music','music',()=>{if(A.mus)A.mus.gain.value=S.music?0.5:0;});
-$('facing').value=S.facing;$('facing').onchange=e=>{S.facing=e.target.value;save();if(S.useCam&&started)camStart();};
-$('timer').value=String(S.timer);$('timer').onchange=e=>{S.timer=+e.target.value;save();};
+// toggle buttons and choice rows
+const TG_AFTER={
+  ai:()=>{if(T.on){aiInit();aiLoads();}},
+  mirror:()=>T.v.classList.toggle('mir',S.mirror),
+  irTip:()=>{T.bgN=0;T.trk=null;T.acq=[];},
+  music:()=>{if(A.mus)A.mus.gain.value=S.music?0.5:0;},
+  wandMode:()=>{armWand.active=false;if(T.on){aiInit();aiLoads();}},
+  thermal:()=>{silC.style.display=S.thermal==='off'||!T.on?'none':'block';silC.classList.toggle('full',S.thermal==='full');if(T.on){aiInit();aiLoads();}},
+  player:()=>{if(S.player==='little')S.ease='easy';if(S.player==='big')S.ease='normal';}};
+document.querySelectorAll('#panel .tg').forEach(b=>b.onclick=()=>{const k=b.dataset.k;S[k]=!S[k];save();TG_AFTER[k]&&TG_AFTER[k]();syncPanel();});
+document.querySelectorAll('#panel .seg').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=g.dataset.k;S[k]=g.dataset.num?+b.dataset.v:b.dataset.v;save();TG_AFTER[k]&&TG_AFTER[k]();syncPanel();});
+// the three big buttons
+$('bCam').onclick=()=>{S.useCam=!S.useCam;save();if(S.useCam)camStart();else camStop();syncPanel();};
+$('bFlip').onclick=()=>{S.facing=S.facing==='user'?'environment':'user';S.mirror=true;save();T.noTorchSaid=true;if(S.useCam)camStart();
+  if(S.facing==='environment')showNote('Back camera. Stand the iPad facing him; to play on the TV, Control Center → Screen Mirroring.',8);syncPanel();};
+$('bLight').onclick=()=>{const hw=T.on&&T.caps&&T.caps.torch;if(hw||!T.on){S.torch=!S.torch;save();}
+  if(T.on&&!hw)showNote(S.facing==='user'?'The front camera has no light. Flip to the back camera, or turn on Screen light.':'This camera has no light. Hold a phone flashlight right next to it, or use a light-up wand tip.',7);
+  syncPanel();};
 $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters'?'letters':sceneIdx,true);syncPanel();};
-$('camRestart').onclick=()=>{camStart();};
-$('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();};
+$('camRestart').onclick=()=>{S.useCam=true;save();camStart();syncPanel();};
+$('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();syncPanel();};
 $('ignore').onclick=ignoreNow;$('clearIgnore').onclick=()=>T.mask.fill(0);
 $('resetFriends').onclick=()=>{S.stars=0;S.friends=0;S.letter=0;S.lettersDone=0;save();syncPanel();};
-function syncPanel(){$('prog').textContent=`Stars collected: ${S.stars}. Friends made: ${S.friends}. Letters finished: ${S.lettersDone||0}. Next letter: ${LET[S.letter%26].c}.`;}
+function syncPanel(){
+  document.querySelectorAll('#panel .tg').forEach(b=>b.classList.toggle('on',!!S[b.dataset.k]));
+  document.querySelectorAll('#panel .seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',String(S[g.dataset.k])===b.dataset.v)));
+  const hasLight=T.on&&T.caps&&T.caps.torch;
+  $('bCam').classList.toggle('on',S.useCam);$('bCam').querySelector('b').textContent=S.useCam?'On':'Off';
+  $('bFlip').querySelector('b').textContent=S.facing==='user'?'Front':'Back';
+  $('bLight').classList.toggle('on',S.torch&&!!hasLight);$('bLight').querySelector('b').textContent=!T.on?(S.torch?'On':'Off'):!hasLight?'Not on this camera':S.torch?'On':'Off';
+  $('prog').textContent=`Stars collected: ${S.stars}. Friends made: ${S.friends}. Letters finished: ${S.lettersDone||0}. Next letter: ${LET[S.letter%26].c}.`;}
 function fmtT(s){s=Math.max(0,s|0);return `${(s/60)|0}:${String(s%60).padStart(2,'0')}`;}
 
 function fire(g,w){w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);}
@@ -988,7 +1008,7 @@ function frameBody(){
   if(T.fresh){T.fresh=false;const p=camToScreen(T.res);if(!camWand.active){camWand.fx.reset();camWand.fy.reset();}wandSeen(camWand,camWand.fx.f(p.x,NOW),camWand.fy.f(p.y,NOW));if(ARM())armTip(T.res);}
   if(camWand.active&&NOW-camWand.last>320)camWand.active=false;
   try{aiStep();aiHands();autoThr(dt);}catch(e){AI.err=e.message;}
-  if(!$('panel').hidden){drawThumb($('thumb'),S.mirror);$('camStat').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
+  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}) · wand ${T.res&&camWand.active?'seen ✓':'not seen'}${ARM()?' · hands '+(AI.hands.length||0):''}`;$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
   if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
   if(!paused){
     time+=dt;sessionT+=dt;
