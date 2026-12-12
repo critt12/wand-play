@@ -132,13 +132,15 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v27';
+const VER='v28';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
 const rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>v<a?a:v>b?b:v, dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
 const pick=a=>a[(Math.random()*a.length)|0];
-let W=1,H=1,DPR=Math.min(window.devicePixelRatio||1,1.5),U=8,SA={l:0,t:0,r:0,b:0};
+const DPR_MAX=Math.min(window.devicePixelRatio||1,1.5),DPR_STEPS=[1.5,1.25,1,0.85].filter(v=>v<=DPR_MAX);if(!DPR_STEPS.length)DPR_STEPS.push(DPR_MAX);
+let W=1,H=1,DPR=DPR_STEPS[Math.min(1,DPR_STEPS.length-1)],   // start one step down; step up only when there is room
+U=8,SA={l:0,t:0,r:0,b:0};
 let time=0, NOW=performance.now(), started=false, paused=false;
 
 /* ---------- settings ---------- */
@@ -323,10 +325,14 @@ const P=[];const MAXP=380;
 function emit(x,y,n,o){o=o||{};for(let i=0;i<n&&P.length<MAXP;i++){const a=o.angle!=null?o.angle+rnd(-(o.spread||0.5),o.spread||0.5):rnd(0,TAU);const s=rnd(o.smin!=null?o.smin:8,o.smax!=null?o.smax:30)*U;
   P.push({x:x+(o.jx?rnd(-o.jx,o.jx):0),y:y+(o.jy?rnd(-o.jy,o.jy):0),vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:0,max:rnd(o.lmin||0.5,o.lmax||1.1),size:rnd(o.szmin||0.6,o.szmax||1.4)*U,hue:o.hue!=null?o.hue+rnd(-(o.hj!=null?o.hj:15),o.hj!=null?o.hj:15):rnd(0,360),k:o.k||'spark',g:(o.g||0)*U,rot:rnd(0,TAU),vr:rnd(-5,5),drag:o.drag!=null?o.drag:1.6});}}
 function updP(dt){for(let i=P.length-1;i>=0;i--){const p=P[i];p.life+=dt;if(p.life>=p.max){P[i]=P[P.length-1];P.pop();continue;}const d=Math.exp(-p.drag*dt);p.vx*=d;p.vy*=d;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vr*dt;}}
+const SPK=[];function sparkSprite(h){const k=((((h%360)+360)%360)/15)|0;let c=SPK[k];if(!c){c=SPK[k]=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),hu=k*15+7;
+  x.globalAlpha=0.5;x.fillStyle=`hsl(${hu},100%,60%)`;x.beginPath();x.arc(32,32,30,0,TAU);x.fill();x.globalAlpha=1;x.fillStyle=`hsl(${hu},100%,88%)`;x.beginPath();x.arc(32,32,10.3,0,TAU);x.fill();}return c;}
 function drawP(){
-  for(const p of P){const f=p.life/p.max,a=f<0.15?f/0.15:1-(f-0.15)/0.85;if(a<=0)continue;
-    if(p.k==='spark'){ctx.globalCompositeOperation='lighter';ctx.globalAlpha=a*0.5;ctx.fillStyle=`hsl(${p.hue},100%,60%)`;ctx.beginPath();ctx.arc(p.x,p.y,p.size*1.6,0,TAU);ctx.fill();ctx.globalAlpha=a;ctx.fillStyle=`hsl(${p.hue},100%,88%)`;ctx.beginPath();ctx.arc(p.x,p.y,p.size*0.55,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';}
-    else{ctx.globalAlpha=a;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
+  ctx.globalCompositeOperation='lighter';
+  for(const p of P){if(p.k!=='spark')continue;const f=p.life/p.max,a=f<0.15?f/0.15:1-(f-0.15)/0.85;if(a<=0)continue;const d=p.size*3.2;ctx.globalAlpha=a;ctx.drawImage(sparkSprite(p.hue),p.x-d/2,p.y-d/2,d,d);}
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+  for(const p of P){if(p.k==='spark')continue;const f=p.life/p.max,a=f<0.15?f/0.15:1-(f-0.15)/0.85;if(a<=0)continue;
+    {ctx.globalAlpha=a;ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);
       if(p.k==='star'){ctx.fillStyle=`hsl(${p.hue},100%,62%)`;starPath(0,0,p.size*1.3,0);ctx.fill();}
       else if(p.k==='heart'){ctx.rotate(-p.rot);ctx.fillStyle=`hsl(${p.hue},90%,65%)`;heartPath(0,0,p.size*1.4);ctx.fill();}
       else if(p.k==='petal'){ctx.fillStyle=`hsl(${p.hue},85%,72%)`;ctx.beginPath();ctx.ellipse(0,0,p.size*1.2,p.size*0.6,0,0,TAU);ctx.fill();}
@@ -565,7 +571,7 @@ function silhouette(d){
     const on=Math.abs(g-bg[i])>28;sil[i]=on?(sil[i]<6?sil[i]+2:8):(sil[i]>0?sil[i]-1:0);
     bg[i]+=(g-bg[i])*(on?0.004:0.03);}
   T.bgN++;if(first)return;
-  thermal();
+  if((S.thermal!=='off'||S.test||!$('panel').hidden)&&(T.bgN&1))thermal();   // body view: only when shown, every other camera frame
 }
 // Thermal view: room = soft grey, people = white. Nobody's face or picture is ever shown.
 const TH=new Float32Array(160*120);
@@ -618,9 +624,10 @@ function aiStep(){
   if(AI.st==='off'&&T.on&&T.total>10)aiInit();
   if(AI.busy&&NOW-AI.sent>2000)AI.busy=false;
   if(AI.st!=='on'||!T.on||!T.data||AI.busy)return;
-  const segGo=wantSeg&&AI.loaded.seg==='on'&&NOW-(AI.lastSeg||0)>=Math.max(66,(AI.segMs||0)*2);
+  const segGo=wantSeg&&camLive()&&AI.loaded.seg==='on'&&NOW-(AI.lastSeg||0)>=Math.max(160,(AI.segMs||0)*3);   // body outline: ~6 times a second is plenty
   const handPlaying=handWands.some(w=>w.active);
-  const handGo=wantHands&&AI.loaded.hands==='on'&&NOW-AI.last>=(FU.src==='tip'&&FU.off.n>20&&!handPlaying?150:Math.max(50,AI.ms*0.5));
+  // tip in view and grip known: the hand is only a check (4/s); following the hand: as fast as the model allows (max 15/s)
+  const handGo=wantHands&&AI.loaded.hands==='on'&&NOW-AI.last>=(FU.src==='tip'&&FU.off.n>=5&&!handPlaying?250:Math.max(66,AI.ms*1.1));
   if(!segGo&&!handGo)return;
   if(segGo)AI.lastSeg=NOW;if(handGo)AI.last=NOW;AI.busy=true;AI.sent=NOW;
   // the hand model gets a sharper picture (up to 640 wide) than the 320x240 tip finder, so small, far-away hands are found
@@ -927,10 +934,10 @@ const bubbles={root:2,goal:14,
     else if(g.type==='rise'){for(const o of this.b)o.vy=-40*U;sfx.whoosh();this.score++;}
     else if(g.type==='fall'){this.b.forEach((o,i)=>o.popAt=time+i*0.08);this.score++;}},
   draw(){sky('#2a8fe0','#8fd8ff');ctx.fillStyle='rgba(255,255,255,.12)';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc((i*0.19+0.05)*W,H*(0.2+0.12*(i%3)),(5+i%3*3)*U,0,TAU);ctx.fill();}
-    for(const o of this.b){const s=1+o.near*0.06*Math.sin(time*18),r=o.r*s;if(o.toy){ctx.font=`${r*1.05|0}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.toy,o.x,o.y+r*0.05);}
+    for(const o of this.b){const s=1+o.near*0.06*Math.sin(time*18),r=o.r*s;if(o.toy)emo(o.toy,o.x,o.y+r*0.05,r*1.05);
       const g=ctx.createRadialGradient(o.x-r*0.3,o.y-r*0.35,r*0.1,o.x,o.y,r);g.addColorStop(0,'rgba(255,255,255,.05)');g.addColorStop(0.75,`hsla(${o.hue},90%,75%,.18)`);g.addColorStop(1,`hsla(${(o.hue+60)%360},90%,70%,.55)`);ctx.fillStyle=g;ctx.beginPath();ctx.arc(o.x,o.y,r,0,TAU);ctx.fill();
       ctx.strokeStyle=`hsla(${o.hue},90%,90%,.8)`;ctx.lineWidth=Math.max(1.5,0.35*U);ctx.stroke();ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.ellipse(o.x-r*0.38,o.y-r*0.42,r*0.18,r*0.1,-0.7,0,TAU);ctx.fill();}
-    ctx.font=`${9*U|0}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';for(const t of this.toys||[]){ctx.globalAlpha=Math.min(1,(2.2-t.t)*2);ctx.fillText(t.e,t.x,t.y);ctx.globalAlpha=1;}ctx.textAlign='start';ctx.textBaseline='alphabetic';},
+    for(const t of this.toys||[])emo(t.e,t.x,t.y,9*U,0,Math.max(0,Math.min(1,(2.2-t.t)*2)));},
   demoTarget(){const o=this.b.find(q=>q.y<H*0.8&&q.y>H*0.2);return o?{x:o.x,y:o.y}:null;}
 };
 
@@ -1118,7 +1125,7 @@ const letters={root:1,goal:1e9,
   cast(g){if(this.state==='trace')return;if(g.type==='circle'||g.type==='wave'){for(let k=0;k<4;k++)this.items.push({x:g.x,y:g.y,vx:rnd(-35,35)*U,vy:rnd(-50,-20)*U,r:rnd(5,7)*U,rot:0,vr:rnd(-1,1),near:0});sfx.arp();}else burst(g.x,g.y,true);},
   draw(){const th=this.th||LTHEME[0];letterBg(th.bg);const d=this.d,b=this.box;
     // picture hint and the letter pair, top right
-    const hx=W-SA.r-14*U,hy=SA.t+16*U;ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.arc(hx,hy,10*U,0,TAU);ctx.fill();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`${12*U|0}px ${EMOJI_FONT}`;ctx.fillText(this.wd.e,hx,hy+Math.sin(time*2)*U);
+    const hx=W-SA.r-14*U,hy=SA.t+16*U;ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.arc(hx,hy,10*U,0,TAU);ctx.fill();emo(this.wd.e,hx,hy+Math.sin(time*2)*U,12*U);
     ctx.lineCap='round';ctx.lineJoin='round';
     const party=this.state!=='trace',bounce=party?1+Math.sin(this.t*10)*0.04*Math.max(0,1-this.t/2):1;
     ctx.save();const cx=b.x+d.w*b.h/2,cy=b.y+b.h/2;ctx.translate(cx,cy);ctx.scale(bounce,bounce);ctx.translate(-cx,-cy);
@@ -1134,14 +1141,18 @@ const letters={root:1,goal:1e9,
     if(!party){const s=this.strokes[this.si];if(s){const st=s.pts[0];if(s.prog===0){const pr=(2.4+Math.sin(time*6)*0.6)*U;ctx.fillStyle='rgba(80,230,120,.35)';ctx.beginPath();ctx.arc(st[0],st[1],pr*2,0,TAU);ctx.fill();ctx.fillStyle='#4be37a';ctx.beginPath();ctx.arc(st[0],st[1],pr,0,TAU);ctx.fill();}
       let p=s.pts[s.prog];if(this.demoT>=0){const f=Math.min(1,this.demoT/1.8),j=Math.round(s.prog+(s.pts.length-1-s.prog)*f);p=s.pts[j];emit(p[0],p[1],1,{hue:200,smin:2,smax:6});}
       const r=(3.4+Math.sin(time*7)*0.4)*U;ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(255,220,90,.5)';ctx.beginPath();ctx.arc(p[0],p[1],r*1.9,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';if(th.guide){emo(th.guide,p[0],p[1],r*3.2,Math.sin(time*3)*0.15);}else{ctx.fillStyle='#ffe14d';starPath(p[0],p[1],r*1.3,Math.sin(time*3)*0.2);ctx.fill();face(p[0],p[1]+r*0.12,r*0.62,'happy',4);}}}
-    else{ctx.font=`${11*U|0}px ${EMOJI_FONT}`;for(const it of this.items){const s=it.r/(5.5*U)*(1+it.near*0.15*Math.sin(time*16));ctx.save();ctx.translate(it.x,it.y);ctx.rotate(it.rot);ctx.scale(s,s);ctx.fillText(this.wd.e,0,0);ctx.restore();}}
+    else{for(const it of this.items){const s=it.r/(5.5*U)*(1+it.near*0.15*Math.sin(time*16));emo(this.wd.e,it.x,it.y,11*U*s,it.rot);}}
     ctx.textAlign='start';ctx.textBaseline='alphabetic';},
   demoTarget(){return null;}
 };
 let breakIdx=0;
 
 /* ---------- ten more games ---------- */
-function emo(e,x,y,size,rot,alpha){ctx.save();ctx.translate(x,y);if(rot)ctx.rotate(rot);if(alpha!=null)ctx.globalAlpha=alpha;ctx.font=`${size|0}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(e,0,0);ctx.restore();}
+const EMOC=new Map();
+function emoSprite(e,size){const px=size*DPR,b=Math.max(8,Math.round(Math.pow(2,Math.ceil(Math.log2(px)*4)/4)));const k=e+'|'+b;let c=EMOC.get(k);
+  if(!c){if(EMOC.size>400)EMOC.clear();c=document.createElement('canvas');c.width=c.height=Math.ceil(b*1.3);const x=c.getContext('2d');x.font=`${b}px ${EMOJI_FONT}`;x.textAlign='center';x.textBaseline='middle';x.fillText(e,c.width/2,c.height/2+b*0.04);c.k=b;EMOC.set(k,c);}return c;}
+function emo(e,x,y,size,rot,alpha){if(size<1)return;const c=emoSprite(e,size),d=c.width*size/c.k;const ga=ctx.globalAlpha;if(alpha!=null)ctx.globalAlpha=ga*alpha;
+  if(rot){ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.drawImage(c,-d/2,-d/2,d,d);ctx.restore();}else ctx.drawImage(c,x-d/2,y-d/2,d,d);ctx.globalAlpha=ga;}
 const sfx2={
   roar(){if(!A.c)return;const t=now();tone(160,t,0.6,'sawtooth',0.07,70);tone(90,t,0.6,'square',0.04,55);noise(t,0.5,700,200,0.8,0.25);},
   chomp(){if(!A.c)return;const t=now();for(let k=0;k<3;k++){noise(t+k*0.12,0.07,1400,600,1.5,0.35);tone(200,t+k*0.12,0.06,'square',0.04,120);}},
@@ -1473,7 +1484,7 @@ function fmtT(s){s=Math.max(0,s|0);return `${(s/60)|0}:${String(s%60).padStart(2
 function fire(g,w){w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);
   if(scene!==letters&&scene!==goodnight&&NOW>spellCool){spellCool=NOW+8000;talkCool=Math.max(talkCool,NOW+3000);chatter(pick(LINES.spell));}}
 /* ---------- main loop ---------- */
-let sessionT=0,lastF=performance.now(),slowT=0,ema=16;
+let sessionT=0,lastF=performance.now(),slowT=0,fastT=0,ema=16;
 let lastFrameAt=0,errN=0,lastErr='';
 function showErr(where,e){errN++;const m=where+': '+((e&&(e.message||e.name))||e);if(m!==lastErr){lastErr=m;console.error(m,e);}if(!started||!$('panel').hidden)showNote('Oops ('+VER+') '+m,20);}
 window.addEventListener('error',e=>showErr('page',e.error||e.message));
@@ -1487,7 +1498,10 @@ let rafPending=false;
 setInterval(()=>{if(performance.now()-lastFrameAt>400){rafPending=false;frame();}},250);
 function frameBody(){
   NOW=performance.now();let dtms=NOW-lastF;lastF=NOW;const dt=Math.min(0.05,dtms/1000);
-  ema=ema*0.95+dtms*0.05;if(ema>40&&DPR>1){slowT+=dt;if(slowT>2){DPR=1;resize();slowT=0;}}else slowT=0;
+  // resolution follows speed: below ~45 fps drop a step (after 1 s), above ~57 fps for 8 s try a step up
+  ema=ema*0.93+Math.min(dtms,100)*0.07;{const k=DPR_STEPS.indexOf(DPR);
+    if(ema>22&&k<DPR_STEPS.length-1){slowT+=dt;if(slowT>1){DPR=DPR_STEPS[k+1];resize();slowT=0;fastT=0;ema=17;}}
+    else if(ema<17.5&&k>0){fastT+=dt;slowT=0;if(fastT>8){DPR=DPR_STEPS[k-1];resize();fastT=0;}}else{slowT=0;fastT=0;}}
   // camera
   try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();camVis();
   if(noteT&&NOW>noteT){noteT=0;$('note').style.display='none';}
@@ -1519,7 +1533,7 @@ function frameBody(){
 }
 addEventListener('resize',resize);
 resize();setScene(bubbles);frame();
-window.__wp={CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
+window.__wp={get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
 }
 </script>
 </body>
