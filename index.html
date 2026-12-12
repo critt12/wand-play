@@ -136,7 +136,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v16';
+const VER='v17';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -342,7 +342,7 @@ async function camStart(){
   camStop();const gen=++camGen;$('camBtn').style.display='none';
   if(!window.isSecureContext){T.err='Camera needs a secure page. Open https://critt12.github.io/wand-play/ in Safari.';showNote(T.err,12);return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){T.err='No camera in this browser. Open the page in Safari itself (not inside another app).';showNote(T.err,12);return;}
-  T.starting=performance.now();camStage('asking for camera');
+  T.starting=performance.now();T.stuckSaid=0;camStage('asking for camera');
   try{if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:'camera'}).then(r=>{T.perm=r.state;}).catch(()=>{});}catch(e){}
   let st=null;
   try{st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:S.facing,width:{ideal:640},height:{ideal:480},frameRate:{ideal:60}}});}
@@ -362,12 +362,10 @@ async function camStart(){
 // live status while the camera starts
 function camStatus(){
   if(!T.starting)return;const sec=(NOW-T.starting)/1000;
-  if(T.on&&T.total>0){T.starting=0;$('camBtn').style.display='none';showNote('Camera on ('+VER+'). Point the wand at the iPad.',4);return;}
-  let m='Camera ('+VER+'): '+T.stage+'… '+(sec|0)+'s';
-  if(T.perm)m+=' · permission: '+T.perm;
-  if(T.on)m+=' · video '+T.v.readyState+'/'+T.v.videoWidth+(T.playErr?' · play: '+T.playErr:'');
-  if(sec>6){m+=T.on?' · No picture yet. Tap the button.':(/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)?' · Tap the button.':' · Safari is blocking the camera. iPad Settings app → Apps → Safari → Camera → Allow (and Website Settings → Camera: Allow). Then reload. Or use Chrome.');$('camBtn').style.display='block';}
-  showNote(m,2);
+  if(T.on&&T.total>0){T.starting=0;$('camBtn').style.display='none';return;}
+  if(sec<6)return;   // quiet while it starts; only speak up if it is stuck
+  $('camBtn').style.display='block';
+  if(!T.stuckSaid){T.stuckSaid=1;showNote(T.on?'The camera has no picture yet. Tap the camera button.':(/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)?'Tap the camera button.':'Safari is blocking the camera. iPad Settings → Apps → Safari → Camera → Allow, then reload.'),12);}
   if(sec>40)T.starting=0;
 }
 let noteT=0;function showNote(m,sec){const n=$('note');n.textContent=m;n.style.display='block';noteT=performance.now()+(sec||4)*1000;}
@@ -376,7 +374,6 @@ function camProcess(){
   T.fresh=false;const v=T.v;if(!T.on)return;if(v.readyState<2||!v.videoWidth){if(v.paused&&NOW-(T.lastPlayTry||0)>1000){T.lastPlayTry=NOW;v.play().catch(()=>{});}return;}
   if(T.rvfcOn){if(!T.newFrame)return;T.newFrame=false;}else{if(NOW-(T.lastProc||0)<15)return;T.lastProc=NOW;}
   if(v.paused){v.play().catch(()=>{});}
-  if(S.torch&&S.facing==='environment'&&T.caps&&!T.caps.torch&&!T.noTorchSaid&&T.total>3){T.noTorchSaid=true;showNote("This camera has no flashlight. Hold a phone flashlight right next to it, or use a light-up wand tip.",8);}
   if(!S.torch&&T.torchOn&&T.track){T.torchOn=false;T.track.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});}
   // torch (rear camera) once frames flow
   if(S.torch&&!T.torchOn&&T.caps&&T.caps.torch&&T.total>3){T.torchOn=true;T.track.applyConstraints({advanced:[{torch:true}]}).catch(()=>{T.torchOn=false;});}
@@ -1007,7 +1004,7 @@ let gearT=-1;const gear=$('gear');
 gear.addEventListener('pointerdown',e=>{e.preventDefault();gearT=0;});
 ['pointerup','pointercancel','pointerleave'].forEach(n=>gear.addEventListener(n,()=>{gearT=-1;gear.style.setProperty('--p',0);}));
 function openPanel(){paused=true;$('panel').hidden=false;syncPanel();}
-function closePanel(){$('panel').hidden=true;paused=false;lastAct=time;audioInit();}
+function closePanel(){$('panel').hidden=true;noteT=0;$('note').style.display='none';paused=false;lastAct=time;audioInit();}
 $('resume').onclick=closePanel;
 $('letterPick').innerHTML=LET.map((d,i)=>`<button data-l="${i}" style="min-width:44px">${d.c}</button>`).join('');
 $('letterPick').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.letter=+b.dataset.l;save();closePanel();if(!started){$('go').click();}goScene('letters');};
@@ -1055,7 +1052,7 @@ function fire(g,w){w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type
 /* ---------- main loop ---------- */
 let sessionT=0,lastF=performance.now(),slowT=0,ema=16;
 let lastFrameAt=0,errN=0,lastErr='';
-function showErr(where,e){errN++;const m=where+': '+((e&&(e.message||e.name))||e);if(m!==lastErr){lastErr=m;console.error(m,e);}showNote('Oops ('+VER+') '+m,20);}
+function showErr(where,e){errN++;const m=where+': '+((e&&(e.message||e.name))||e);if(m!==lastErr){lastErr=m;console.error(m,e);}if(!started||!$('panel').hidden)showNote('Oops ('+VER+') '+m,20);}
 window.addEventListener('error',e=>showErr('page',e.error||e.message));
 window.addEventListener('unhandledrejection',e=>showErr('async',e.reason));
 function frame(){
