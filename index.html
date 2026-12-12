@@ -81,7 +81,6 @@ canvas#c{position:fixed;inset:0;display:block}
    <button class="tg" data-k="irTip">🟣 Light-up tip</button>
    <button class="tg" data-k="handHelp">🖐️ Hand backup</button>
    <button class="tg" data-k="ai">✋ Hands play</button>
-   <button class="tg" data-k="mirror">↔️ Mirror</button>
    <button class="tg" data-k="glow">⬜ Screen light</button>
   </div>
   <h3>Game</h3>
@@ -109,6 +108,7 @@ canvas#c{position:fixed;inset:0;display:block}
    <div class="row">
     <button class="tg" data-k="autoThr">Auto brightness</button>
     <button class="tg" data-k="test">Test view</button>
+    <button class="tg" data-k="mirror">↔️ Mirror (on = normal)</button>
     <button id="ignore">Ignore lights it sees now</button>
     <button id="clearIgnore">Clear ignored</button>
     <button id="camRestart">Restart camera</button>
@@ -132,7 +132,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v26';
+const VER='v27';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -145,6 +145,7 @@ let time=0, NOW=performance.now(), started=false, paused=false;
 const STORE='wanderfull-wandplay-v1';
 const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
+if(!S.mir27){S.mir27=1;S.mirror=true;}   // the camera faces the player: mirrored is always right; undo any old accidental flip
 if((S.ver|0)<7){S.ver=7;S.thr=205;}if((S.ver|0)<9){S.ver=9;S.ai=false;S.thermal='corner';}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
 
@@ -370,7 +371,7 @@ OneEuro.prototype.f=function(x,t){if(this.x===null){this.x=x;this.t=t;return x;}
 OneEuro.prototype.reset=function(){this.x=null;this.dx=0;};
 
 /* ---------- wands ---------- */
-function makeWand(src,hue){return {src,hue,x:W/2,y:H/2,lx:W/2,ly:H/2,active:false,last:0,hist:[],cool:0,mv:0,alpha:0,fx:new OneEuro(1.0,0.004,1),fy:new OneEuro(1.0,0.004,1)};}
+function makeWand(src,hue){return {src,hue,x:W/2,y:H/2,lx:W/2,ly:H/2,active:false,last:0,hist:[],cool:0,mv:0,alpha:0,fx:new OneEuro(2.2,0.012,1),fy:new OneEuro(2.2,0.012,1)};}
 const camWand=makeWand('cam',48);
 const touchWands=new Map();
 function wandSeen(w,x,y){if(!w.active){w.lx=x;w.ly=y;w.hist.length=0;}w.x=x;w.y=y;w.active=true;w.last=NOW;w.hist.push({x,y,t:NOW});if(w.hist.length>240)w.hist.shift();}
@@ -423,7 +424,7 @@ function pendCheck(w){
 }
 
 /* ---------- camera tracker ---------- */
-const T={on:false,v:$('cam'),w:320,h:240,res:null,fresh:false,frames:0,fps:0,fpsT:0,bright:0,err:'',lastVT:-1,cand:null,data:null};
+const T={fit:{ox:0,oy:0,sw:320,sh:240},vw:0,vh:0,on:false,v:$('cam'),w:320,h:240,res:null,fresh:false,frames:0,fps:0,fpsT:0,bright:0,err:'',lastVT:-1,cand:null,data:null};
 T.pc=document.createElement('canvas');T.pc.width=T.w;T.pc.height=T.h;T.px=T.pc.getContext('2d',{willReadFrequently:true});
 const NPX=T.w*T.h;T.hot=new Float32Array(NPX);T.mask=new Uint8Array(NPX);T.raw=new Uint8Array(NPX);T.bm=new Uint8Array(NPX);T.lab=new Int32Array(NPX);T.stack=new Int32Array(NPX);T.bg=new Float32Array(NPX);T.sil=new Uint8Array(NPX);T.bgN=0;
 const silC=$('sil'),silX=silC.getContext('2d'),silImg=silX.createImageData(160,120);T.lum=new Uint8Array(NPX);T.ii=new Uint32Array((T.w+1)*(T.h+1));T.trk=null;T.acq=[];
@@ -467,6 +468,17 @@ function camStatus(){
 }
 let noteT=0;function showNote(m,sec){const n=$('note');n.textContent=m;n.style.display='block';noteT=performance.now()+(sec||4)*1000;}
 function camStop(){if(T.stream){T.stream.getTracks().forEach(t=>t.stop());T.stream=null;}T.on=false;T.res=null;camWand.active=false;T.v.style.display='none';silC.style.display='none';}
+// look at the real video (not the 320x240 copy) right around the tip and take the brightness-weighted centre
+function tipRefine(v,x,y,thr){try{
+  const f=T.fit,sc=T.vw/f.sw;if(!(sc>1.2))return null;const R=9,N=Math.min(48,Math.round(2*R*sc));
+  let sx=(x-R-f.ox)*sc,sy=(y-R-f.oy)*sc;const sz=2*R*sc;sx=Math.max(0,Math.min(T.vw-sz,sx));sy=Math.max(0,Math.min(T.vh-sz,sy));
+  const rc=T.rc||(T.rc=document.createElement('canvas'));if(rc.width!==N){rc.width=N;rc.height=N;T.rx=rc.getContext('2d',{willReadFrequently:true});}
+  T.rx.drawImage(v,sx,sy,sz,sz,0,0,N,N);const d=T.rx.getImageData(0,0,N,N).data,ir=S.irTip;let pk=0;
+  const L=new Float32Array(N*N);for(let i=0,j=0;i<N*N;i++,j+=4){const g=ir?Math.max(d[j],d[j+1],d[j+2]):(d[j]*77+d[j+1]*150+d[j+2]*29)/256;L[i]=g;if(g>pk)pk=g;}
+  if(pk<thr-10)return null;const cut=Math.max(thr-30,pk-45);let wsum=0,mx=0,my=0;
+  for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++){const g=L[yy*N+xx]-cut;if(g>0){wsum+=g;mx+=g*(xx+0.5);my+=g*(yy+0.5);}}
+  if(!wsum)return null;const rx=f.ox+(sx+mx/wsum*sz/N)/sc,ry=f.oy+(sy+my/wsum*sz/N)/sc;
+  return Math.hypot(rx-x,ry-y)<4?{x:rx,y:ry}:null;}catch(e){return null;}}
 function camProcess(){
   T.fresh=false;const v=T.v;if(!T.on)return;if(v.readyState<2||!v.videoWidth){if(v.paused&&NOW-(T.lastPlayTry||0)>1000){T.lastPlayTry=NOW;v.play().catch(()=>{});}return;}
   if(T.rvfcOn){if(!T.newFrame)return;T.newFrame=false;}else{if(NOW-(T.lastProc||0)<15)return;T.lastProc=NOW;}
@@ -476,7 +488,8 @@ function camProcess(){
   // torch (rear camera) once frames flow
   if(S.torch&&!T.torchOn&&T.caps&&T.caps.torch&&T.total>3){T.torchOn=true;T.track.applyConstraints({advanced:[{torch:true}]}).catch(()=>{T.torchOn=false;});}
   const w=T.w,h=T.h;
-  T.px.drawImage(v,0,0,w,h);const d=T.px.getImageData(0,0,w,h).data;T.data=d;
+  {const vw=v.videoWidth,vh=v.videoHeight;if(vw!==T.vw||vh!==T.vh){T.vw=vw;T.vh=vh;const k=Math.min(w/vw,h/vh);T.fit={sw:vw*k,sh:vh*k,ox:(w-vw*k)/2,oy:(h-vh*k)/2};T.px.fillStyle='#000';T.px.fillRect(0,0,w,h);T.bgN=0;T.trk=null;T.acq=[];}}
+  T.px.drawImage(v,T.fit.ox,T.fit.oy,T.fit.sw,T.fit.sh);const d=T.px.getImageData(0,0,w,h).data;T.data=d;
   const thr=S.thr,lo=thr-60,bg=T.bg,bm=T.bm,raw=T.raw,mask=T.mask,lum=T.lum,ii=T.ii,W1=w+1;let nb=0;
   // brightness + integral image (for local contrast). Infrared / light-up tip mode uses the brightest colour channel,
   // because infrared looks purple to the iPad camera (red+blue bright, green dark) and LED tips are coloured.
@@ -484,13 +497,15 @@ function camProcess(){
   for(let y=0,i=0,j=0;y<h;y++){let rs=0;const row=(y+1)*W1,prev=y*W1;
     for(let x=0;x<w;x++,i++,j+=4){const r0=d[j],g0=d[j+1],b0=d[j+2];const g=ir?(r0>g0?(r0>b0?r0:b0):(g0>b0?g0:b0)):(r0*77+g0*150+b0*29)>>8;lum[i]=g;rs+=g;ii[row+x+1]=ii[prev+x+1]+rs;}}
   const R=7,ready=T.bgN>2,coreT=ir?Math.max(thr,235):245;
+  // where the wand hand says the tip is, a bright spot counts even if it has never moved (a wand held still from the start)
+  const PP=typeof FU!=='undefined'&&FU.pred&&NOW-FU.handAt<600?FU.pred:null,PR=PP?Math.max(10,2.5*FU.hand.s):0;
   for(let y=0,i=0,j=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
     for(let x=0;x<w;x++,i++,j+=4){const g=lum[i];if(g<lo){raw[i]=0;bm[i]=0;continue;}
       const r=d[j],gg=d[j+1],b=d[j+2],mx=r>gg?(r>b?r:b):(gg>b?gg:b),mn=r<gg?(r<b?r:b):(gg<b?gg:b);
       const br=(mx>=thr&&(ir||mn>=lo))?1:0;raw[i]=br;nb+=br;if(!br||mask[i]){bm[i]=0;continue;}
       const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1);const loc=(ii[y1*W1+x1]-ii[y0*W1+x1]-ii[y1*W1+x0]+ii[y0*W1+x0])/((x1-x0)*(y1-y0));
       // bright spot on a darker surround, and not part of the learned (static) room
-      bm[i]=(g-loc>=30&&(!ready||g-bg[i]>=22||(T.trk&&Math.abs(x-T.trk.x)<20&&Math.abs(y-T.trk.y)<20)))?1:0;}}
+      bm[i]=(g-loc>=30&&(!ready||g-bg[i]>=22||(T.trk&&Math.abs(x-T.trk.x)<20&&Math.abs(y-T.trk.y)<20)||(PP&&Math.abs(x-PP.x)<PR&&Math.abs(y-PP.y)<PR)))?1:0;}}
   T.bright=nb/NPX;
   silhouette(d);
   // blobs
@@ -524,8 +539,10 @@ function camProcess(){
     const gate2=Math.min(gate,40);for(const b of blobs.concat(soft)){if(b.out)continue;const dd=Math.hypot(b.x-px,b.y-py);if(dd<(soft.includes(b)?gate2:gate)){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
     if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12)meas=null;
     if(meas){T.tipPk=T.tipPk?T.tipPk*0.9+meas.pk*0.1:meas.pk;const rx=meas.x-px,ry=meas.y-py;tk.x=px+0.85*rx;tk.y=py+0.85*ry;tk.vx+=0.4*rx/kf;tk.vy+=0.4*ry/kf;tk.miss=0;tk.n=meas.n;}
-    if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>2500)tk.h.shift();
-      if(NOW-(tk.born||(tk.born=NOW))>2500){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<4){T.ban={x:tk.x,y:tk.y,until:NOW+8000};T.trk=null;meas=null;}}}
+    if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>8000)tk.h.shift();
+      const handOK=FU.pred&&NOW-FU.handAt<1500&&Math.hypot(FU.pred.x-tk.x,FU.pred.y-tk.y)<Math.max(12,2.5*FU.hand.s);
+      if(handOK)tk.born=NOW;   // the hand holding the wand says this is the tip: keep it, however still
+      else if(NOW-(tk.born||(tk.born=NOW))>8000){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<3){T.ban={x:tk.x,y:tk.y,until:NOW+8000};T.trk=null;meas=null;}}}
     else{tk.miss++;tk.vx*=0.7;tk.vy*=0.7;tk.x+=tk.vx;tk.y+=tk.vy;if(tk.miss>5)T.trk=null;}}
   if(!T.trk&&T.bgN>5){// acquisition: prefer small round blobs; must persist (moving or not) for 3 frames
     const acq=T.acq,next=[];
@@ -536,7 +553,7 @@ function camProcess(){
     const PR=FU.pred&&NOW-FU.handAt<400?FU.pred:null,PRr=PR?Math.max(18,3*FU.hand.s):0;
     for(const a of T.acq){const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;const nearP=PR&&Math.hypot(a.x-PR.x,a.y-PR.y)<PRr;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.out&&(a.c<6||hn<=0))continue;if(a.c<(nearP?1:hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25+(nearP?40:0);if(sc>bs){bs=sc;best=a;}}
     if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW,born:NOW};meas=best;T.acq=[];}}
-  if(meas&&T.trk){T.res={x:T.trk.x/w,y:T.trk.y/h,n:T.trk.n};T.fresh=true;}
+  if(meas&&T.trk){let fx=T.trk.x,fy=T.trk.y;const rf=tipRefine(v,meas.x,meas.y,thr);if(rf){fx=rf.x;fy=rf.y;}T.res={x:fx/w,y:fy/h,n:T.trk.n};T.fresh=true;}
   T.frames++;T.total=(T.total||0)+1;
 }
 // DDR-style view: grey background, white where the body differs from the learned empty room / moves
@@ -607,7 +624,8 @@ function aiStep(){
   if(!segGo&&!handGo)return;
   if(segGo)AI.lastSeg=NOW;if(handGo)AI.last=NOW;AI.busy=true;AI.sent=NOW;
   // the hand model gets a sharper picture (up to 640 wide) than the 320x240 tip finder, so small, far-away hands are found
-  let src=T.pc;try{const v=T.v,vw=v.videoWidth,vh=v.videoHeight;if(handGo&&vw>T.w){const k=Math.min(1,640/vw);const hc=T.hc||(T.hc=document.createElement('canvas'));const cw=Math.round(vw*k),ch=Math.round(vh*k);if(hc.width!==cw||hc.height!==ch){hc.width=cw;hc.height=ch;T.hx=hc.getContext('2d');}T.hx.drawImage(v,0,0,cw,ch);src=hc;}}catch(e){src=T.pc;}
+  // same framing as the tip finder (so all coordinates agree), at twice the detail
+  let src=T.pc;try{const v=T.v,f=T.fit;if(handGo&&v.videoWidth>T.w){const hc=T.hc||(T.hc=document.createElement('canvas'));if(hc.width!==640){hc.width=640;hc.height=480;T.hx=hc.getContext('2d');}if(T.hfit!==f){T.hfit=f;T.hx.fillStyle='#000';T.hx.fillRect(0,0,640,480);}T.hx.drawImage(v,f.ox*2,f.oy*2,f.sw*2,f.sh*2);src=hc;}}catch(e){src=T.pc;}
   const ts=Math.round(performance.now());
   createImageBitmap(src).then(bm=>{AI.wk.postMessage({frame:bm,ts,seg:segGo,hands:handGo},[bm]);}).catch(e=>{AI.busy=false;AI.err='frame: '+((e&&e.message)||e);});
 }
@@ -619,13 +637,17 @@ function aiHandPrior(){
 /* ---------- wand fusion: the tip leads; the hand holding the wand takes over when the tip can't be seen; nothing else counts ---------- */
 // All positions here are in tip-finder pixels (320x240).
 const WANT_HANDS=()=>S.handHelp!==false||S.ai||ARM();
-const FU={src:'',hand:null,handRef:null,handAt:0,handFT:0,hv:{x:0,y:0},cand:null,candN:0,off:{a:2.4,b:0,len:0,n:0},corr:{x:0,y:0},out:null,tipCam:null,tipAt:0,pred:null,fed:0,lastW:null};
+const GRIP0={a:1.5,b:4.2,len:4.46};   // a fist round a wand: the stick runs out past the thumb side, tipped a little toward the fingers
+const FU={src:'',hand:null,handRef:null,handAt:0,handFT:0,hv:{x:0,y:0},tv:{x:0,y:0},cand:null,candN:0,off:S.grip&&S.grip.len>1&&S.grip.len<9?{a:S.grip.a,b:S.grip.b,len:S.grip.len,n:5}:{a:GRIP0.a,b:GRIP0.b,len:0,n:0},corr:{x:0,y:0},out:null,tipCam:null,tipAt:0,pred:null,fed:0,lastW:null};
 // hand frame: palm centre, axis u from wrist to middle knuckle, size = that distance
-function hframe(hd){const L=hd.L,wx=L[0].x*T.w,wy=L[0].y*T.h,mx=L[9].x*T.w,my=L[9].y*T.h;let ux=mx-wx,uy=my-wy;const s=Math.hypot(ux,uy)||1;return {x:hd.cx*T.w,y:hd.cy*T.h,ux:ux/s,uy:uy/s,s,ref:hd};}
+// u: wrist to middle knuckle; v: pinky knuckle to index knuckle (made square to u). Same meaning for a left or right hand.
+function hframe(hd){const L=hd.L,wx=L[0].x*T.w,wy=L[0].y*T.h,mx=L[9].x*T.w,my=L[9].y*T.h;let ux=mx-wx,uy=my-wy;const s=Math.hypot(ux,uy)||1;ux/=s;uy/=s;
+  let vx=(L[5].x-L[17].x)*T.w,vy=(L[5].y-L[17].y)*T.h;const dd=vx*ux+vy*uy;vx-=dd*ux;vy-=dd*uy;let vl=Math.hypot(vx,vy);if(vl<1e-6){vx=-uy;vy=ux;vl=1;}
+  return {x:hd.cx*T.w,y:hd.cy*T.h,ux,uy,vx:vx/vl,vy:vy/vl,s,ref:hd};}
 // FIX 7: hand results arrive late (model time); move the hand on to "now" using its recent speed
-function fuHandNow(){const h=FU.hand;if(!h)return null;const lag=Math.min(180,Math.max(0,NOW-FU.handFT));return {x:h.x+FU.hv.x*lag,y:h.y+FU.hv.y*lag,ux:h.ux,uy:h.uy,s:h.s};}
+function fuHandNow(){const h=FU.hand;if(!h)return null;const lag=Math.min(180,Math.max(0,NOW-FU.handFT));return {x:h.x+FU.hv.x*lag,y:h.y+FU.hv.y*lag,ux:h.ux,uy:h.uy,vx:h.vx,vy:h.vy,s:h.s};}
 // where the tip should be, from the wand hand and the learned grip (FIX 5: offset in the hand's own frame, so it turns with the hand)
-function fuTipFrom(h){const o=FU.off;return {x:h.x+(o.a*h.ux-o.b*h.uy)*h.s,y:h.y+(o.a*h.uy+o.b*h.ux)*h.s};}
+function fuTipFrom(h){const o=FU.off;return {x:h.x+(o.a*h.ux+o.b*h.vx)*h.s,y:h.y+(o.a*h.uy+o.b*h.vy)*h.s};}
 function fuGate(){if(!FU.hand||NOW-FU.handAt>500)return null;const h=fuHandNow(),o=FU.off,L=o.n>=5?o.len:0;
   // FIX 9: once the wand length is learned, a spot much closer (a ring or watch on the hand) or much farther than the tip is rejected
   return {x:h.x,y:h.y,r:Math.max(40,L?L*h.s*1.7:8*h.s),rmin:L?L*h.s*0.4:0};}
@@ -656,14 +678,18 @@ function fuHands(){
 function fuStep(dt){
   const Wd=ARM()?armWand:camWand;if(FU.lastW&&FU.lastW!==Wd){FU.lastW.active=false;FU.src='';FU.out=null;}FU.lastW=Wd;
   let tip=null;
-  if(T.fresh){T.fresh=false;tip={x:T.res.x*T.w,y:T.res.y*T.h};FU.tipCam=tip;FU.tipAt=NOW;if(ARM())armTip();
+  if(T.fresh){T.fresh=false;tip={x:T.res.x*T.w,y:T.res.y*T.h};
+    if(FU.tipCam&&NOW-FU.tipAt<120){const d=NOW-FU.tipAt;if(d>4){const k=0.5;FU.tv.x+=((tip.x-FU.tipCam.x)/d-FU.tv.x)*k;FU.tv.y+=((tip.y-FU.tipCam.y)/d-FU.tv.y)*k;}}else FU.tv={x:0,y:0};
+    FU.tipCam=tip;FU.tipAt=NOW;if(ARM())armTip();
     // learn the grip: where the tip sits in the hand's frame
-    if(FU.hand&&NOW-FU.handAt<250){const h=fuHandNow(),dx=tip.x-h.x,dy=tip.y-h.y,a=(dx*h.ux+dy*h.uy)/h.s,b=(-dx*h.uy+dy*h.ux)/h.s,len=Math.hypot(a,b),o=FU.off;
-      if(len<12){const k=o.n<5?0.4:0.08;o.a+=(a-o.a)*k;o.b+=(b-o.b)*k;o.len=o.n?o.len+(len-o.len)*k:len;o.n++;}}}
+    if(FU.hand&&NOW-FU.handAt<250){const h=fuHandNow(),dx=tip.x-h.x,dy=tip.y-h.y,a=(dx*h.ux+dy*h.uy)/h.s,b=(dx*h.vx+dy*h.vy)/h.s,len=Math.hypot(a,b),o=FU.off;
+      if(len<12){const k=o.n<5?0.4:0.08;o.a+=(a-o.a)*k;o.b+=(b-o.b)*k;o.len=o.n?o.len+(len-o.len)*k:len;o.n++;
+        if(o.n%60===20){S.grip={a:+o.a.toFixed(2),b:+o.b.toFixed(2),len:+o.len.toFixed(2)};saveT=1;}}}}
   const h=FU.hand&&NOW-FU.handAt<350?fuHandNow():null;FU.pred=h?fuTipFrom(h):null;
   let tgt=null,src='';
   if(tip){tgt=tip;src='tip';}
-  else if(FU.src==='tip'&&NOW-FU.tipAt<110){return;}            // a blink of a lost tip: hold still, don't jump to the hand
+  else if(FU.src==='tip'&&NOW-FU.tipAt<110){                     // between camera frames (or a blink): glide on at the tip's speed
+    const g=Math.min(NOW-FU.tipAt,45);tgt={x:FU.tipCam.x+FU.tv.x*g,y:FU.tipCam.y+FU.tv.y*g};src='tip';}
   else if(FU.pred&&S.handHelp!==false){tgt=FU.pred;src='hand';}
   if(!tgt){FU.src='';return;}
   if((src!==FU.src||(src==='hand'&&FU.switched))&&FU.out&&Wd.active){FU.corr={x:FU.out.x-tgt.x,y:FU.out.y-tgt.y};}
@@ -705,7 +731,29 @@ function autoThr(dt){
   else if(NOW-(FU.tipAt||0)>4000&&(AI.hands.length||T.bright<0.002))t-=1.5;
   t=Math.round(Math.max(S.irTip?180:205,Math.min(250,t)));if(t!==S.thr){S.thr=t;saveT=1;const el=$('thr');if(el){el.value=t;const v=$('thrV');if(v)v.textContent=t;}}
 }
-function camToScreen(r){let nx=r.x,ny=r.y;if(S.mirror)nx=1-nx;const k=S.reach;nx=0.5+(nx-0.5)*k;ny=0.5+(ny-0.5)*k;return {x:clamp(nx,0,1)*W,y:clamp(ny,0,1)*H};}
+// Play box (tip-finder pixels): centred where the player waves, as wide as their reach. A child's arm reach is about
+// six hand-lengths, so the hand size says how far away they stand. Moving the whole arm crosses the whole screen.
+const PB={cx:160,cy:120,hw:94,smp:[],st:0,ready:false};
+function pbUpdate(dt){
+  const o=FU.out;if(!o||!FU.src)return;
+  if(NOW-PB.st>100){PB.st=NOW;PB.smp.push([o.x,o.y,NOW]);while(PB.smp.length&&NOW-PB.smp[0][2]>15000)PB.smp.shift();}
+  const n=PB.smp.length,asp=H/W;let tgt=null;
+  const base=FU.hand&&NOW-FU.handAt<1500?5.8*FU.hand.s:null;
+  let cx=PB.cx,cy=PB.cy;
+  if(n>=20){let sx=0,sy=0;for(const q of PB.smp){sx+=q[0];sy+=q[1];}cx=sx/n;cy=sy/n;
+    const dev=PB.smp.map(q=>Math.max(Math.abs(q[0]-cx),Math.abs(q[1]-cy)/asp)).sort((a,b)=>a-b),obs=dev[Math.floor(n*0.9)]*1.12;
+    tgt=base?clamp(obs,base,1.6*base):clamp(obs,35,170);}   // never smaller than a comfortable arm swing
+  else if(base)tgt=base;
+  if(!PB.ready&&(base||n>=20)){PB.ready=true;if(base)PB.hw=base;if(n>=20){PB.cx=cx;PB.cy=cy;}}
+  const kc=1-Math.exp(-dt/4);PB.cx+=(cx-PB.cx)*kc;PB.cy+=(cy-PB.cy)*kc;
+  // grow fast when he reaches past the edge, shrink slowly
+  const out=Math.max(Math.abs(o.x-PB.cx),Math.abs(o.y-PB.cy)/asp)*1.08;if(tgt&&out>tgt)tgt=Math.min(out,base?1.6*base:170);
+  if(tgt)PB.hw+=(tgt-PB.hw)*(1-Math.exp(-dt/(tgt>PB.hw?0.8:4)));
+}
+const soft=u=>{const a=Math.abs(u);return a<0.85?u:Math.sign(u)*(0.85+0.15*Math.tanh((a-0.85)/0.15));};
+function camToScreen(r){const hw=PB.hw/(S.reach/1.7),hh=hw*H/W;let u=(r.x*T.w-PB.cx)/hw,v=(r.y*T.h-PB.cy)/hh;if(S.mirror)u=-u;
+  return {x:(0.5+0.5*soft(u))*W,y:(0.5+0.5*soft(v))*H};}
+function vidToScreen(u,v){const f=T.fit;return camToScreen({x:(f.ox+u*f.sw)/T.w,y:(f.oy+v*f.sh)/T.h});}
 function ignoreNow(){for(let y=0;y<T.h;y++)for(let x=0;x<T.w;x++){if(!T.raw[y*T.w+x])continue;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<T.w&&yy<T.h)T.mask[yy*T.w+xx]=1;}}}
 let thumbImg=null;
 function drawThumb(c2,mir){
@@ -1334,8 +1382,22 @@ function updHelper(dt){if(!helper.on){if(started&&!paused&&!trans&&time-lastAct>
 function drawHelper(){if(!helper.on)return;const a=Math.min(1,helper.t*3,(2.4-helper.t)*3);ctx.globalAlpha=Math.max(0,a);ctx.globalCompositeOperation='lighter';ctx.fillStyle='rgba(120,200,255,.5)';ctx.beginPath();ctx.arc(helper.x,helper.y,5*U,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.fillStyle='#e8f6ff';ctx.beginPath();ctx.arc(helper.x,helper.y,3*U,0,TAU);ctx.fill();face(helper.x,helper.y,3*U,'happy',5);ctx.globalAlpha=1;}
 
 /* ---------- wand cursor ---------- */
+// FIX 7: draw his wand: from where his hand is on screen to the glowing tip, at the same angle as the real one
+function drawStick(w){
+  let hx,hy;const h=FU.hand&&NOW-FU.handAt<600?fuHandNow():null;
+  if(h){const p=camToScreen({x:h.x/T.w,y:h.y/T.h});hx=p.x;hy=p.y;}else{hx=w.x+(W*0.5-w.x)*0.25;hy=w.y+22*U;}   // no hand seen: handle hangs down toward the player
+  if(w.shx==null){w.shx=hx;w.shy=hy;}const k=0.35;w.shx+=(hx-w.shx)*k;w.shy+=(hy-w.shy)*k;
+  let dx=w.shx-w.x,dy=w.shy-w.y;const d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;const L=clamp(d,14*U,32*U),ex=w.x+dx*L,ey=w.y+dy*L,nx=-dy,ny=dx;
+  const t0=0.45*U,t1=1.25*U;
+  ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.moveTo(w.x+nx*t0+0.6*U,w.y+ny*t0+0.8*U);ctx.lineTo(ex+nx*t1+0.6*U,ey+ny*t1+0.8*U);ctx.lineTo(ex-nx*t1+0.6*U,ey-ny*t1+0.8*U);ctx.lineTo(w.x-nx*t0+0.6*U,w.y-ny*t0+0.8*U);ctx.fill();
+  const g=ctx.createLinearGradient(w.x,w.y,ex,ey);g.addColorStop(0,'#e8c79c');g.addColorStop(0.5,'#94623a');g.addColorStop(1,'#4b2b17');
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(w.x+nx*t0,w.y+ny*t0);ctx.lineTo(ex+nx*t1,ey+ny*t1);ctx.arc(ex,ey,t1,Math.atan2(ny,nx),Math.atan2(ny,nx)+Math.PI);ctx.lineTo(w.x-nx*t0,w.y-ny*t0);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=Math.max(1,0.25*U);ctx.beginPath();ctx.moveTo(w.x+nx*t0*0.4,w.y+ny*t0*0.4);ctx.lineTo(w.x+dx*L*0.6+nx*t1*0.5,w.y+dy*L*0.6+ny*t1*0.5);ctx.stroke();   // shine
+  for(const f of [0.62,0.68]){const bx=w.x+dx*L*f,by=w.y+dy*L*f,tw=t0+(t1-t0)*f+0.2*U;ctx.strokeStyle='#f2c94c';ctx.lineWidth=Math.max(1.5,0.45*U);ctx.beginPath();ctx.moveTo(bx+nx*tw,by+ny*tw);ctx.lineTo(bx-nx*tw,by-ny*tw);ctx.stroke();}   // gold bands
+}
 function drawWands(){const list=[ARM()?armWand:camWand,...handWands,...touchWands.values()];for(const w of list){if(w.src==='hand'){w.alpha+=((w.active?1:0)-w.alpha)*0.25;if(w.alpha<0.02)continue;const r=(4+Math.sin(time*7)*0.4)*U;ctx.globalAlpha=w.alpha;ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${w.hue},100%,60%,.4)`;ctx.beginPath();ctx.arc(w.x,w.y,r*1.8,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.font=`${r*2|0}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✋',w.x,w.y);ctx.textAlign='start';ctx.textBaseline='alphabetic';ctx.globalAlpha=1;continue;}w.alpha+=((w.active?1:0)-w.alpha)*0.25;if(w.alpha<0.02)continue;const r=(3.2+Math.sin(time*8)*0.4)*U;w.hk=(w.hk||0)+(((w.fsrc==='hand')?1:0)-(w.hk||0))*0.15;
     if(w.hk>0.05){ctx.globalAlpha=w.alpha*w.hk*0.8;ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(2,0.5*U);ctx.setLineDash([0.1,1.6*U]);ctx.lineCap='round';ctx.beginPath();ctx.arc(w.x,w.y,r*2.6,time*2,time*2+TAU);ctx.stroke();ctx.setLineDash([]);}
+    if(w===camWand||w===armWand){ctx.globalAlpha=w.alpha;drawStick(w);}
     ctx.globalAlpha=w.alpha*(1-0.3*w.hk);ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${w.hue},100%,60%,.45)`;ctx.beginPath();ctx.arc(w.x,w.y,r*2,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';ctx.fillStyle=`hsl(${w.hue},100%,85%)`;starPath(w.x,w.y,r,time*2);ctx.fill();ctx.globalAlpha=1;}}
 
 /* ---------- test overlay ---------- */
@@ -1431,7 +1493,7 @@ function frameBody(){
   if(noteT&&NOW>noteT){noteT=0;$('note').style.display='none';}
   if(NOW-T.fpsT>1000){T.fps=T.frames*1000/(NOW-T.fpsT);T.frames=0;T.fpsT=NOW;}
   try{aiStep();fuHands();aiHands();}catch(e){AI.err=e.message;}
-  fuStep(dt);
+  fuStep(dt);pbUpdate(dt);
   if(camWand.active&&NOW-camWand.last>320)camWand.active=false;
   if(armWand.active&&NOW-armWand.last>320)armWand.active=false;
   try{autoThr(dt);}catch(e){AI.err=e.message;}
@@ -1457,7 +1519,7 @@ function frameBody(){
 }
 addEventListener('resize',resize);
 resize();setScene(bubbles);frame();
-window.__wp={CLIP,armWand,FU,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
+window.__wp={CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
 }
 </script>
 </body>
