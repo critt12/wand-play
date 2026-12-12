@@ -131,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v18';
+const VER='v19';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -194,29 +194,29 @@ const hz=s=>261.63*Math.pow(2,s/12),MKEY=[0,2,4,5,7];
 const CH={C:[0,4,7],F:[5,9,12],G:[7,11,14],Am:[9,12,16],G7:[7,11,17]};
 const _=null;
 const MSTY=[
- {name:'bouncy',bpm:124,prog:['C','F','G','C','Am','F','G','C'],
+ {name:'bouncy',bpm:128,form:8,prog:['C','F','G','C','Am','F','G','C'],
   mel:[[7,_,4,7,12,_,9,7],[5,_,9,12,9,_,5,_],[7,_,11,14,12,_,11,7],[12,_,7,4,0,_,_,_],[9,9,12,_,9,9,4,_],[5,5,9,_,12,_,9,_],[7,_,9,_,11,_,14,_],[12,_,_,16,12,_,_,_]],
   beat(ti,i,ch,M){if(i%4===0)tone(130,ti,0.14,'sine',0.09,48,M);if(i===2||i===6)clap(ti,M,0.22);noise(ti,0.035,7000,6000,2,i%2?0.02:0.035,M);
    if(i%2===0)tone(hz((i%4===0?ch[0]:ch[0]+7)-12),ti,0.2,'triangle',0.13,0,M);else for(const n of ch)tone(hz(n),ti,0.11,'triangle',0.06,0,M);},
   lead(f,ti,M){tone(f,ti,0.34,'sine',0.12,0,M);tone(f*2,ti,0.12,'triangle',0.03,0,M);tone(f*4,ti,0.04,'sine',0.02,0,M);}},
- {name:'island',bpm:112,prog:['C','F','G','C','C','F','G','C'],
+ {name:'island',bpm:112,form:7,prog:['C','F','G','C','C','F','G','C'],
   mel:[[12,_,12,9,_,7,9,_],[9,_,9,5,_,9,12,_],[11,_,11,7,_,11,14,_],[12,_,9,7,4,_,_,_],[7,9,12,_,12,9,7,_],[5,9,12,_,14,12,9,_],[7,11,14,_,17,14,11,_],[12,_,_,_,12,_,_,_]],
   beat(ti,i,ch,M){if(i===0||i===3||i===4||i===6)tone(hz((i===4?ch[0]+7:ch[0])-12),ti,0.24,'sine',0.16,0,M);   // 3-3-2 bass
    noise(ti,0.05,6000,5000,1.5,i%2?0.035:0.02,M);if(i===2||i===6)noise(ti,0.06,900,700,4,0.12,M);       // shaker, wood block
    if(i===1||i===5)for(const n of ch)tone(hz(n),ti,0.09,'triangle',0.045,0,M);},
   lead(f,ti,M){tone(f,ti,0.28,'sine',0.11,0,M);tone(f*2.01,ti,0.18,'sine',0.05,0,M);tone(f*3,ti,0.06,'sine',0.02,0,M);}},     // steel drum
- {name:'8-bit',bpm:140,prog:['C','Am','F','G','C','Am','F','G'],
+ {name:'8-bit',bpm:144,form:9,prog:['C','Am','F','G','C','Am','F','G'],
   mel:[[12,14,16,_,19,_,16,_],[16,_,12,_,9,_,12,_],[17,_,16,14,12,_,14,_],[14,_,11,_,7,_,_,_],[12,14,16,_,19,_,21,_],[19,_,16,_,12,_,16,_],[17,16,14,12,14,_,11,_],[12,_,_,_,_,_,_,_]],
   beat(ti,i,ch,M,e){tone(hz(ch[0]-12+(i%2?12:0)),ti,0.1,'square',0.05,0,M);noise(ti,0.02,9000,8000,2,0.025,M);if(i===2||i===6)noise(ti,0.08,2500,1500,0.8,0.12,M);
    for(let k=0;k<2;k++)tone(hz(ch[(i*2+k)%3]+12),ti+k*e/2,e/2*0.9,'square',0.022,0,M);},                      // arpeggio
   lead(f,ti,M){tone(f,ti,0.16,'square',0.06,0,M);}},
- {name:'march',bpm:118,prog:['C','G7','G7','C','C','F','G','C'],
+ {name:'march',bpm:128,form:8,prog:['C','G7','G7','C','C','F','G','C'],
   mel:[[7,_,7,9,7,_,4,_],[5,_,5,7,5,_,2,_],[2,_,2,4,5,_,7,_],[4,_,7,_,12,_,_,_],[12,_,11,_,9,_,7,_],[9,_,7,_,5,_,4,_],[2,_,4,_,5,_,11,_],[12,_,_,_,12,_,_,_]],
   beat(ti,i,ch,M,e,bar){if(i===0||i===4)tone(hz((i===0?ch[0]:ch[0]+7)-24),ti,0.25,'triangle',0.2,0,M);   // tuba
    if(i===2||i===6){for(const n of ch)tone(hz(n),ti,0.12,'triangle',0.05,0,M);noise(ti,0.09,3000,2000,0.7,0.13,M);}
    if(bar%4===3&&i>=4)for(let k=0;k<2;k++)noise(ti+k*e/2,0.04,3000,2000,0.7,0.07,M);},                      // snare roll
   lead(f,ti,M){tone(f*2,ti,0.4,'sine',0.1,0,M);tone(f*6,ti,0.08,'sine',0.015,0,M);}},                           // glockenspiel
- {name:'disco',bpm:116,prog:['C','F','C','G','C','F','G','C'],
+ {name:'disco',bpm:112,form:7,prog:['C','F','C','G','C','F','G','C'],
   mel:[[_,_,12,_,14,12,_,9],[_,_,9,_,12,9,_,7],[_,_,12,_,14,16,_,14],[12,_,_,_,_,_,_,_],[_,_,16,_,17,16,_,12],[_,_,14,_,12,9,_,12],[_,_,11,_,14,17,_,14],[12,_,_,_,_,_,_,_]],
   beat(ti,i,ch,M){if(i%2===0)tone(120,ti,0.15,'sine',0.11,45,M);else noise(ti,0.12,8000,7000,1,0.03,M);if(i===2||i===6)clap(ti,M,0.18);
    tone(hz(ch[0]-12+(i%2?12:0)),ti,0.13,'sawtooth',0.045,0,M);if(i===3||i===7)for(const n of ch)tone(hz(n+12),ti,0.08,'square',0.02,0,M);},
@@ -233,14 +233,24 @@ function music(){
     [r,r+2,r+4].forEach(n=>{const f=note(n-5);const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.05,t+0.6*slow);g.gain.linearRampToValueAtTime(0.0001,t+2.6*slow);o.connect(g);g.connect(A.mus);o.start(t);o.stop(t+2.8*slow);});
     for(let k=0;k<4;k++){if(Math.random()<0.55)tone(note(r+5+[0,2,4,5,7][(Math.random()*5)|0]),t+k*0.6*slow,0.9,'sine',0.035,0,A.mus);}
     A.next=t+2.4*slow;A.bar++;return;}
-  // a new style every 2 minutes, changing at the start of a phrase
-  if(A.sty===undefined){A.sty=0;A.styT=t;}
-  if(t-A.styT>=120&&A.bar%8===0){A.sty=(A.sty+1)%MSTY.length;A.styT=t;}
-  const st=MSTY[A.sty],e=60/st.bpm/2,key=MKEY[(sc.root||0)%5],bar=A.bar%8,ch=CH[st.prog[bar]].map(x=>x+key),M=A.mus;
-  const rest=Math.floor(A.bar/8)%4===3;   // every 4th time round the melody rests and the band grooves
-  for(let i=0;i<8;i++){const ti=t+i*e;st.beat(ti,i,ch,M,e,bar);
-    const m=st.mel[bar][i];if(!rest&&m!==null)st.lead(hz(m+key+12),ti,M);}
-  A.next=t+8*e;A.bar++;
+  // each style is a 2-minute song: intro, verse, verse up an octave, bridge, verse, key change, ..., outro
+  if(A.sty===undefined){A.sty=0;A.sbar=0;}
+  let st=MSTY[A.sty];
+  if(A.sbar>=st.form*8){A.sty=(A.sty+1)%MSTY.length;A.sbar=0;st=MSTY[A.sty];}
+  const FORMS={7:['intro','A','A2','bridge','A','keyA','outro'],8:['intro','A','A2','bridge','A','keyA','keyA2','outro'],9:['intro','A','A2','bridge','A','A2','keyA','keyA2','outro']};
+  const part=FORMS[st.form][Math.floor(A.sbar/8)],bar=A.sbar%8,up=part.startsWith('key')?2:0;
+  const e=60/st.bpm/2,key=MKEY[A.sty%5]+up,ch=CH[st.prog[bar]].map(x=>x+key);
+  const M=c.createGain();M.connect(A.mus);const barLen=8*e;
+  if(part==='outro'){const g0=Math.max(0.05,1-bar/8),g1=Math.max(0.02,1-(bar+1)/8);M.gain.setValueAtTime(g0,t);M.gain.linearRampToValueAtTime(g1,t+barLen);}
+  else if(part==='intro'&&bar<2){M.gain.setValueAtTime(0.4+bar*0.3,t);M.gain.linearRampToValueAtTime(0.7+bar*0.3,t+barLen);}
+  for(let i=0;i<8;i++){const ti=t+i*e;
+    if(!(part==='intro'&&bar<4&&i%2===1))st.beat(ti,i,ch,M,e,bar);    // intro: the band comes in bit by bit
+    const m=st.mel[bar][i];
+    if(part==='A'||part==='keyA'||(part==='outro'&&bar<4)){if(m!==null)st.lead(hz(m+key+12),ti,M);}
+    else if(part==='A2'||part==='keyA2'){if(m!==null){st.lead(hz(m+key+24),ti,M);if(i%4===0)st.lead(hz(m+key+12),ti,M);}}   // sparkly, an octave up
+    else if(part==='bridge'&&bar>=2&&i%2===0)st.lead(hz(ch[(i/2+bar)%3]+12),ti,M);                                          // bridge: bell arpeggios
+  }
+  A.next=t+barLen;A.bar++;A.sbar++;
 }
 
 /* ---------- particles ---------- */
