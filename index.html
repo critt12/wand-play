@@ -131,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v24';
+const VER='v25';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -482,7 +482,7 @@ function camProcess(){
   const ir=S.irTip;
   for(let y=0,i=0,j=0;y<h;y++){let rs=0;const row=(y+1)*W1,prev=y*W1;
     for(let x=0;x<w;x++,i++,j+=4){const r0=d[j],g0=d[j+1],b0=d[j+2];const g=ir?(r0>g0?(r0>b0?r0:b0):(g0>b0?g0:b0)):(r0*77+g0*150+b0*29)>>8;lum[i]=g;rs+=g;ii[row+x+1]=ii[prev+x+1]+rs;}}
-  const R=7,ready=T.bgN>2;
+  const R=7,ready=T.bgN>2,coreT=ir?Math.max(thr,235):245;
   for(let y=0,i=0,j=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
     for(let x=0;x<w;x++,i++,j+=4){const g=lum[i];if(g<lo){raw[i]=0;bm[i]=0;continue;}
       const r=d[j],gg=d[j+1],b=d[j+2],mx=r>gg?(r>b?r:b):(gg>b?gg:b),mn=r<gg?(r<b?r:b):(gg<b?gg:b);
@@ -493,25 +493,35 @@ function camProcess(){
   T.bright=nb/NPX;
   silhouette(d);
   // blobs
-  const lab=T.lab,st=T.stack;lab.fill(0);let id=0;const blobs=[];
-  for(let i=0;i<NPX;i++){if(!bm[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,x0=1e9,x1=-1,y0=1e9,y1=-1,pk=0;st[sp++]=i;lab[i]=id;
-    while(sp){const k=st[--sp];const x=k%w,y=(k/w)|0;n++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(lum[k]>pk)pk=lum[k];
+  const lab=T.lab,st=T.stack;lab.fill(0);let id=0;const blobs=[],soft=[];
+  for(let i=0;i<NPX;i++){if(!bm[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,x0=1e9,x1=-1,y0=1e9,y1=-1,pk=0,core=0;st[sp++]=i;lab[i]=id;
+    while(sp){const k=st[--sp];const x=k%w,y=(k/w)|0;n++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(lum[k]>pk)pk=lum[k];if(lum[k]>=coreT)core++;
       if(x>0&&bm[k-1]&&!lab[k-1]){lab[k-1]=id;st[sp++]=k-1;}if(x<w-1&&bm[k+1]&&!lab[k+1]){lab[k+1]=id;st[sp++]=k+1;}
       if(y>0&&bm[k-w]&&!lab[k-w]){lab[k-w]=id;st[sp++]=k-w;}if(y<h-1&&bm[k+w]&&!lab[k+w]){lab[k+w]=id;st[sp++]=k+w;}}
-    if(n>400)continue;const bw=x1-x0+1,bh=y1-y0+1,asp=Math.max(bw,bh)/Math.min(bw,bh),fill=n/(bw*bh);
+    if(n>(ir?400:220)||!core)continue;   // a lit tip is small with a glare-white core; skin, shirts and lamps are big or dull
+    const bw=x1-x0+1,bh=y1-y0+1,asp=Math.max(bw,bh)/Math.min(bw,bh),fill=n/(bw*bh);
     if(asp>8||(asp>2.5&&fill<0.25))continue;            // allow motion streaks, reject thin lines/edges
     {const m=4,ax0=Math.max(0,x0-m),ay0=Math.max(0,y0-m),ax1=Math.min(w,x1+1+m),ay1=Math.min(h,y1+1+m);
       const box=(a,b,c,e)=>{const ar=(c-a)*(e-b);return ar>0?(ii[e*W1+c]-ii[b*W1+c]-ii[e*W1+a]+ii[b*W1+a])/ar:0;};
       // real tip: darker on every side (top, bottom, left, right strips); edges of white clothes fail on one side
       const side=Math.max(box(ax0,ay0,ax1,y0),box(ax0,y1+1,ax1,ay1),box(ax0,y0,x0,y1+1),box(x1+1,y0,ax1,y1+1));
       if(pk-side<55)continue;}
+    // what surrounds the spot: a real tip sits on the dark wand or room. A shine on a face or hand, or teeth, sits on skin.
+    {let rr=0,rg=0,rb=0,rn=0;const m1=3,m2=7,X0=x0-m1,X1=x1+m1,Y0=y0-m1,Y1=y1+m1;
+      for(let yy=Math.max(0,y0-m2);yy<=Math.min(h-1,y1+m2);yy+=2)for(let xx=Math.max(0,x0-m2);xx<=Math.min(w-1,x1+m2);xx+=2){if(xx>=X0&&xx<=X1&&yy>=Y0&&yy<=Y1)continue;const q=(yy*w+xx)*4;rr+=d[q];rg+=d[q+1];rb+=d[q+2];rn++;}
+      if(rn){rr/=rn;rg/=rn;rb/=rn;const rl=(rr*77+rg*150+rb*29)/256;
+        const skin=rr>=95&&rr>rg&&rg>=rb*0.85&&rr-rb>=22&&(rr-rb)/rr>=0.15&&rl>=80;
+        if(skin||rl>=165){if(n<=120&&core>=2)soft.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});continue;}}}
     blobs.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});}
   T.nBlobs=blobs.length;
   // tracker: alpha-beta with gated search; new tracks need 3 consistent frames
   let meas=null;const tk=T.trk;
   if(tk){const kf=Math.max(1,Math.min(10,(NOW-(tk.t||NOW-33))/33));tk.t=NOW;const px=tk.x+tk.vx*kf,py=tk.y+tk.vy*kf,sp=Math.hypot(tk.vx,tk.vy)*kf,gate=Math.min(160,24+1.5*sp)*Math.pow(1.5,tk.miss);let bd=1e9;
-    for(const b of blobs){const dd=Math.hypot(b.x-px,b.y-py);if(dd<gate){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
+    const gate2=Math.min(gate,40);for(const b of blobs.concat(soft)){const dd=Math.hypot(b.x-px,b.y-py);if(dd<(soft.includes(b)?gate2:gate)){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
+    if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12)meas=null;
     if(meas){T.tipPk=T.tipPk?T.tipPk*0.9+meas.pk*0.1:meas.pk;const rx=meas.x-px,ry=meas.y-py;tk.x=px+0.85*rx;tk.y=py+0.85*ry;tk.vx+=0.4*rx/kf;tk.vy+=0.4*ry/kf;tk.miss=0;tk.n=meas.n;}
+    if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>2500)tk.h.shift();
+      if(NOW-(tk.born||(tk.born=NOW))>2500){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<4){T.ban={x:tk.x,y:tk.y,until:NOW+8000};T.trk=null;meas=null;}}}
     else{tk.miss++;tk.vx*=0.7;tk.vy*=0.7;tk.x+=tk.vx;tk.y+=tk.vy;if(tk.miss>5)T.trk=null;}}
   if(!T.trk&&T.bgN>5){// acquisition: prefer small round blobs; must persist (moving or not) for 3 frames
     const acq=T.acq,next=[];
@@ -519,8 +529,8 @@ function camProcess(){
       next.push({x:b.x,y:b.y,n:b.n,c:prev?prev.c+1:1,vx:prev?b.x-prev.x:0,vy:prev?b.y-prev.y:0});}
     T.acq=next.slice(0,40);let best=null,bs=-1e9;
     const hp=aiHandPrior();
-    for(const a of T.acq){const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;if(a.c<(hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25;if(sc>bs){bs=sc;best=a;}}
-    if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW};meas=best;T.acq=[];}}
+    for(const a of T.acq){const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.c<(hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25;if(sc>bs){bs=sc;best=a;}}
+    if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW,born:NOW};meas=best;T.acq=[];}}
   if(meas&&T.trk){T.res={x:T.trk.x/w,y:T.trk.y/h,n:T.trk.n};T.fresh=true;}
   T.frames++;T.total=(T.total||0)+1;
 }
@@ -657,7 +667,7 @@ function autoThr(dt){
   if(tracking&&T.tipPk)t+=Math.max(-3,Math.min(3,(T.tipPk-28)-t));
   else if((T.nBlobs|0)>6)t+=2;
   else if(NOW-camWand.last>4000&&(AI.hands.length||T.bright<0.002))t-=1.5;
-  t=Math.round(Math.max(170,Math.min(250,t)));if(t!==S.thr){S.thr=t;saveT=1;const el=$('thr');if(el){el.value=t;const v=$('thrV');if(v)v.textContent=t;}}
+  t=Math.round(Math.max(S.irTip?180:205,Math.min(250,t)));if(t!==S.thr){S.thr=t;saveT=1;const el=$('thr');if(el){el.value=t;const v=$('thrV');if(v)v.textContent=t;}}
 }
 function camToScreen(r){let nx=r.x,ny=r.y;if(S.mirror)nx=1-nx;const k=S.reach;nx=0.5+(nx-0.5)*k;ny=0.5+(ny-0.5)*k;return {x:clamp(nx,0,1)*W,y:clamp(ny,0,1)*H};}
 function ignoreNow(){for(let y=0;y<T.h;y++)for(let x=0;x<T.w;x++){if(!T.raw[y*T.w+x])continue;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx>=0&&yy>=0&&xx<T.w&&yy<T.h)T.mask[yy*T.w+xx]=1;}}}
@@ -1381,7 +1391,7 @@ function frameBody(){
   if(T.fresh){T.fresh=false;const p=camToScreen(T.res);if(!camWand.active){camWand.fx.reset();camWand.fy.reset();}wandSeen(camWand,camWand.fx.f(p.x,NOW),camWand.fy.f(p.y,NOW));if(ARM())armTip(T.res);}
   if(camWand.active&&NOW-camWand.last>320)camWand.active=false;
   try{aiStep();aiHands();autoThr(dt);}catch(e){AI.err=e.message;}
-  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}) · wand ${T.res&&camWand.active?'seen ✓':'not seen'}${ARM()?' · hands '+(AI.hands.length||0):''}`;$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
+  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}) · wand ${T.res&&camWand.active?'seen ✓':'not seen. The tip only shows up with a light right beside the camera.'}${ARM()?' · hands '+(AI.hands.length||0):''}`;$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
   if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
   if(!paused){
     time+=dt;sessionT+=dt;
