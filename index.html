@@ -131,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v22';
+const VER='v23';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -894,13 +894,20 @@ const CLIP={map:null,buf:{},cur:null};
 fetch('voice/index.json').then(r=>r.json()).then(m=>{CLIP.map=m;}).catch(()=>{});
 function clipLoad(f){if(!CLIP.buf[f])CLIP.buf[f]=fetch('voice/'+f+'.mp3').then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer();}).then(a=>new Promise((ok,no)=>A.c.decodeAudioData(a,ok,no)));return CLIP.buf[f];}
 function clipPreload(){if(!CLIP.map||!A.c||CLIP.pre)return;CLIP.pre=1;const fs=Object.values(CLIP.map);let i=0;const nx=()=>{if(i<fs.length)clipLoad(fs[i++]).catch(()=>{}).then(()=>setTimeout(nx,60));};nx();}
-function clipPlay(t){
+// Important lines (the letter's "C is for cookie!") are never cut off: anything else waits until they finish.
+CLIP.prio=0;CLIP.wait=null;CLIP.seq=0;
+function clipStart(b,prio,t){(CLIP.log=CLIP.log||[]).push(t);if(CLIP.log.length>40)CLIP.log.shift();if(CLIP.cur){try{CLIP.cur.stop();}catch(e){}}const s=A.c.createBufferSource();s.buffer=b;const g=A.c.createGain();g.gain.value=1.3;s.connect(g);g.connect(A.m);s.start();CLIP.cur=s;A.talkUntil=A.c.currentTime+b.duration;CLIP.prio=prio?A.talkUntil:0;
+  s.onended=()=>{if(CLIP.cur!==s)return;CLIP.cur=null;CLIP.prio=0;const w=CLIP.wait;CLIP.wait=null;if(w&&performance.now()-w.at<6000)clipPlay(w.t,w.prio);};}
+function clipPlay(t,prio){
   const f=CLIP.map&&CLIP.map[t];if(!f||!A.c)return false;
-  clipLoad(f).then(b=>{if(CLIP.cur){try{CLIP.cur.stop();}catch(e){}}const s=A.c.createBufferSource();s.buffer=b;const g=A.c.createGain();g.gain.value=1.3;s.connect(g);g.connect(A.m);s.start();CLIP.cur=s;A.talkUntil=A.c.currentTime+b.duration;})
-    .catch(()=>{CLIP.buf[f]=null;});
-  return true;
+  const busy=()=>CLIP.prioPending||(CLIP.prio&&A.c.currentTime<CLIP.prio);
+  if(!prio&&busy()){CLIP.wait={t,prio,at:performance.now()};return true;}
+  const id=++CLIP.seq;if(prio)CLIP.prioPending=id;
+  const go=tries=>clipLoad(f).then(b=>{if(prio){if(CLIP.prioPending!==id)return;CLIP.prioPending=0;}else{if(id!==CLIP.seq)return;if(busy()){CLIP.wait={t,prio,at:performance.now()};return;}}clipStart(b,prio,t);})
+    .catch(()=>{CLIP.buf[f]=null;if(tries<2)setTimeout(()=>go(tries+1),300);else if(prio&&CLIP.prioPending===id)CLIP.prioPending=0;});
+  go(0);return true;
 }
-function say(t){if(!S.speech||!t.trim())return;clipPlay(t);}
+function say(t,prio){if(!S.speech||!t.trim())return;clipPlay(t,prio);}
 
 // five words for every letter (picked at random, never the same twice in a row)
 const LETW={"A":[["astronaut","🧑‍🚀"],["apple","🍎"],["alligator","🐊"],["airplane","✈️"],["ant","🐜"]],"B":[["baseball","⚾"],["bear","🐻"],["bus","🚌"],["banana","🍌"],["butterfly","🦋"]],"C":[["car","🚗"],["cat","🐱"],["cookie","🍪"],["cake","🎂"],["cow","🐮"]],"D":[["dragon","🐉"],["dog","🐶"],["dinosaur","🦕"],["duck","🦆"],["drum","🥁"]],"E":[["eagle","🦅"],["elephant","🐘"],["egg","🥚"],["ear","👂"],["Earth","🌍"]],"F":[["fire truck","🚒"],["fish","🐟"],["frog","🐸"],["football","🏈"],["flower","🌸"]],"G":[["goal","🥅"],["giraffe","🦒"],["grapes","🍇"],["gorilla","🦍"],["guitar","🎸"]],"H":[["helicopter","🚁"],["horse","🐴"],["hat","🎩"],["hamburger","🍔"],["house","🏠"]],"I":[["ice cream","🍦"],["ice cube","🧊"],["iguana","🦎"],["island","🏝️"],["ice skate","⛸️"]],"J":[["jet","✈️"],["juice","🧃"],["jeep","🚙"],["jaguar","🐆"],["juggler","🤹"]],"K":[["karate","🥋"],["kangaroo","🦘"],["kite","🪁"],["key","🔑"],["koala","🐨"]],"L":[["lightning","⚡"],["lion","🦁"],["lemon","🍋"],["ladybug","🐞"],["lollipop","🍭"]],"M":[["motorcycle","🏍️"],["monkey","🐵"],["moon","🌙"],["mouse","🐭"],["muffin","🧁"]],"N":[["ninja","🥷"],["nose","👃"],["noodles","🍜"],["nine","9️⃣"],["night","🌃"]],"O":[["octopus","🐙"],["owl","🦉"],["orange","🍊"],["otter","🦦"],["ocean","🌊"]],"P":[["police car","🚓"],["pizza","🍕"],["penguin","🐧"],["pig","🐷"],["pumpkin","🎃"]],"Q":[["quarterback","🏈"],["queen","👸"],["question mark","❓"],["quack","🦆"],["quarter","🪙"]],"R":[["rocket","🚀"],["rainbow","🌈"],["robot","🤖"],["rabbit","🐰"],["race car","🏎️"]],"S":[["superhero","🦸"],["sun","☀️"],["snake","🐍"],["star","⭐"],["shark","🦈"]],"T":[["T. rex","🦖"],["train","🚂"],["tiger","🐯"],["turtle","🐢"],["truck","🚚"]],"U":[["UFO","🛸"],["umbrella","☂️"],["unicorn","🦄"],["underwear","🩲"],["up","⬆️"]],"V":[["volcano","🌋"],["violin","🎻"],["van","🚐"],["vegetables","🥦"],["volleyball","🏐"]],"W":[["wolf","🐺"],["whale","🐳"],["watermelon","🍉"],["worm","🪱"],["watch","⌚"]],"X":[["box","📦","X! Box ends with X!"],["X-ray","🩻","X! X is for X-ray!"],["fox","🦊","X! Fox ends with X!"],["six","6️⃣","X! Six ends with X!"],["T. rex","🦖","X! T. rex ends with X!"]],"Y":[["yo-yo","🪀"],["yarn","🧶"],["yawn","🥱"],["yellow","💛"],["yacht","⛵"]],"Z":[["zebra","🦓"],["zero","0️⃣"],["zoo","🦒"],["zucchini","🥒"],["zipper","🤐"]]};
@@ -920,7 +927,7 @@ function letterBg(bg){
 }
 const letters={root:1,goal:1e9,
   enter(){this.i=((S.letter%26)+26)%26;this.setup(true);},
-  setup(speak){const d=LET[this.i];this.d=d;const ws=LETW[d.c]||[[d.word,d.e]],w=ws[pickNew('w'+d.c,ws.length)];this.wd={word:w[0],e:w[1],say:w[2]||`${d.c}! ${d.c} is for ${w[0]}!`};this.th=LTHEME[pickNew('theme',LTHEME.length)];this.si=0;this.state='trace';this.t=0;this.idle=0;this.items=[];this.demoT=-1;this.layout(null);if(speak)setTimeout(()=>say(`Let's make ${d.c}!`),400);},
+  setup(speak){const d=LET[this.i];this.d=d;const ws=LETW[d.c]||[[d.word,d.e]],w=ws[pickNew('w'+d.c,ws.length)];this.wd={word:w[0],e:w[1],say:w[2]||`${d.c}! ${d.c} is for ${w[0]}!`};this.th=LTHEME[pickNew('theme',LTHEME.length)];if(CLIP.map&&CLIP.map[this.wd.say]&&A.c)clipLoad(CLIP.map[this.wd.say]).catch(()=>{});this.si=0;this.state='trace';this.t=0;this.idle=0;this.items=[];this.demoT=-1;this.layout(null);if(speak)setTimeout(()=>say(`Let's make ${d.c}!`),400);},
   layout(keep){const d=this.d,lh=Math.min(H*0.6,W*0.62/d.w),lw=d.w*lh;this.box={x:(W-lw)/2,y:H*0.2,h:lh};
     const old=keep;this.strokes=d.s.map((s,k)=>{const pts=resample(s.map(p=>[this.box.x+p[0]*lh,this.box.y+p[1]*lh]),1.1*U);const f=old&&old[k]?old[k].prog/Math.max(1,old[k].pts.length-1):0;return {pts,prog:Math.round(f*(pts.length-1))};});},
   resize(){if(this.d)this.layout(this.strokes);},
@@ -931,7 +938,7 @@ const letters={root:1,goal:1e9,
       if(this.idle>6&&this.demoT<0){this.demoT=0;say(['Follow the star!','Start at the star!','Follow me!'][(Math.random()*3)|0]);}
       if(this.demoT>=0){this.demoT+=dt;if(this.demoT>2.4){this.demoT=-1;this.idle=0;}}
     }else{for(const it of this.items){it.vy+=40*U*dt;it.x+=it.vx*dt;it.y+=it.vy*dt;it.rot+=it.vr*dt;if(it.y>H-it.r-SA.b){it.y=H-it.r-SA.b;it.vy=-Math.abs(it.vy)*0.82-8*U;}if(it.x<it.r){it.x=it.r;it.vx=Math.abs(it.vx);}if(it.x>W-it.r){it.x=W-it.r;it.vx=-Math.abs(it.vx);}it.near=Math.max(0,it.near-dt*3);}
-      if(this.t>8||(this.t>3&&!this.items.length))this.next();}},
+      const said=!CLIP.prioPending&&!(CLIP.prio&&A.c&&A.c.currentTime<CLIP.prio);if(this.t>12||(said&&(this.t>8||(this.t>3&&!this.items.length))))this.next();}},
   next(){S.letter=(this.i+1)%26;S.lettersDone=(S.lettersDone||0)+1;saveT=1;
     if(S.mode==='letters'&&S.lettersDone%(S.player==='little'?2:S.player==='big'?4:3)===0){goScene(breakIdx);breakIdx=(breakIdx+1)%ROT_N;return;}
     this.i=S.letter;this.state='swap';this.t=0;sfx.whoosh();this.setup(true);},
@@ -944,7 +951,7 @@ const letters={root:1,goal:1e9,
         if(best%4===0)sfx.chime(5+Math.round(best/s.pts.length*7),0.07);
         if(s.prog>=s.pts.length-2){s.prog=s.pts.length-1;sfx.chime(9+this.si*2,0.2);burst(p[0],p[1],false);this.si++;if(this.si>=this.strokes.length)this.complete();}}}
     else if(this.state!=='trace'){for(const it of [...this.items]){const d=dist(w.x,w.y,it.x,it.y);if(d<it.r*1.8)it.near=1;if(d<it.r*1.1+2*U){this.items.splice(this.items.indexOf(it),1);sfx.pop();sfx.giggle();emit(it.x,it.y,16,{});addStar(it.x,it.y);}}}},
-  complete(){const d=this.d,b=this.box;this.state='party';this.t=0;sfx.fanfare();say(this.wd.say);
+  complete(){const d=this.d,b=this.box;this.state='party';this.t=0;sfx.fanfare();say(this.wd.say,true);
     const cx=b.x+d.w*b.h/2,cy=b.y+b.h/2;emit(cx,cy,50,{smin:20,smax:60,g:10,lmin:0.8,lmax:1.6});
     for(let k=0;k<9;k++)this.items.push({x:cx+rnd(-5,5)*U,y:cy+rnd(-5,5)*U,vx:rnd(-35,35)*U,vy:rnd(-60,-25)*U,r:rnd(5,7)*U,rot:rnd(-0.3,0.3),vr:rnd(-1,1),near:0});
     addStar(cx,cy);addStar(cx-6*U,cy);addStar(cx+6*U,cy);},
@@ -1333,7 +1340,7 @@ function frameBody(){
 }
 addEventListener('resize',resize);
 resize();setScene(bubbles);frame();
-window.__wp={AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
+window.__wp={CLIP,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
 }
 </script>
 </body>
