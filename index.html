@@ -92,10 +92,6 @@ canvas#c{position:fixed;inset:0;display:block}
    <button class="tg" data-k="speech">🗣️ Talking</button>
    <button id="voiceTest">▶ Hear the voice</button>
   </div>
-  <div class="seg" data-k="voiceSrc"><button data-v="clip">🎙️ Natural recorded voice</button><button data-v="device">📱 iPad voice</button></div>
-  <div class="stat" id="voiceName"></div>
-  <h3>Play break length</h3>
-  <div class="seg" data-k="breakLen"><button data-v="short">Short</button><button data-v="medium">Medium</button><button data-v="long">Long (2–4 min)</button></div>
   <label>Volume <input type="range" id="vol" min="0" max="1" step="0.05"><span class="v" id="volV"></span></label>
   <details>
    <summary>More settings</summary>
@@ -125,7 +121,6 @@ canvas#c{position:fixed;inset:0;display:block}
     <li>On the TV: flip to the back camera, stand the iPad facing him, then Control Center → Screen Mirroring.</li>
     <li>Arm + flash: his hand moves the magic, a flash of the tip casts the spell.</li>
     <li>Your finger on the screen is a second wand.</li>
-    <li>Most natural voice: iPad Settings → Accessibility → Spoken Content → Voices → English → download Ava or Zoe (Premium), then reload this page.</li>
    </ul>
    <h3>Progress</h3>
    <div class="stat" id="prog"></div>
@@ -136,7 +131,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v17';
+const VER='v18';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -147,7 +142,7 @@ let time=0, NOW=performance.now(), started=false, paused=false;
 
 /* ---------- settings ---------- */
 const STORE='wanderfull-wandplay-v1';
-const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',breakLen:'long',voiceSrc:'clip'},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
+const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip'},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
 if((S.ver|0)<7){S.ver=7;S.thr=205;}if((S.ver|0)<9){S.ver=9;S.ai=false;S.thermal='corner';}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
@@ -193,17 +188,44 @@ const sfx={
   clack(){if(!A.c)return;const t=now();noise(t,0.07,1600,900,3,0.4);tone(rnd(500,700),t,0.06,'square',0.04);},
   yawn(){if(!A.c)return;tone(420,now(),1.2,'triangle',0.1,200);}
 };
-// Background music. Play scenes: an original bouncy tune (oom-pah bass, offbeat ukulele plucks, claps, marimba melody).
-// Goodnight: the soft, slow pads.
-const MBPM=124,MKEY=[0,2,4,5,7];
-const MCH=[[0,4,7],[5,9,12],[7,11,14],[0,4,7],[9,12,16],[5,9,12],[7,11,14],[0,4,7]];
-const MMEL=[[7,null,4,7,12,null,9,7],[5,null,9,12,9,null,5,null],[7,null,11,14,12,null,11,7],[12,null,7,4,0,null,null,null],
-            [9,9,12,null,9,9,4,null],[5,5,9,null,12,null,9,null],[7,null,9,null,11,null,14,null],[12,null,null,16,12,null,null,null]];
-const hz=s=>261.63*Math.pow(2,s/12);
+// Background music. Play scenes rotate through five original styles, a new one every 2 minutes:
+// bouncy cartoon, island steel drums, 8-bit game, marching band, disco. Goodnight keeps the soft pads.
+const hz=s=>261.63*Math.pow(2,s/12),MKEY=[0,2,4,5,7];
+const CH={C:[0,4,7],F:[5,9,12],G:[7,11,14],Am:[9,12,16],G7:[7,11,17]};
+const _=null;
+const MSTY=[
+ {name:'bouncy',bpm:124,prog:['C','F','G','C','Am','F','G','C'],
+  mel:[[7,_,4,7,12,_,9,7],[5,_,9,12,9,_,5,_],[7,_,11,14,12,_,11,7],[12,_,7,4,0,_,_,_],[9,9,12,_,9,9,4,_],[5,5,9,_,12,_,9,_],[7,_,9,_,11,_,14,_],[12,_,_,16,12,_,_,_]],
+  beat(ti,i,ch,M){if(i%4===0)tone(130,ti,0.14,'sine',0.09,48,M);if(i===2||i===6)clap(ti,M,0.22);noise(ti,0.035,7000,6000,2,i%2?0.02:0.035,M);
+   if(i%2===0)tone(hz((i%4===0?ch[0]:ch[0]+7)-12),ti,0.2,'triangle',0.13,0,M);else for(const n of ch)tone(hz(n),ti,0.11,'triangle',0.06,0,M);},
+  lead(f,ti,M){tone(f,ti,0.34,'sine',0.12,0,M);tone(f*2,ti,0.12,'triangle',0.03,0,M);tone(f*4,ti,0.04,'sine',0.02,0,M);}},
+ {name:'island',bpm:112,prog:['C','F','G','C','C','F','G','C'],
+  mel:[[12,_,12,9,_,7,9,_],[9,_,9,5,_,9,12,_],[11,_,11,7,_,11,14,_],[12,_,9,7,4,_,_,_],[7,9,12,_,12,9,7,_],[5,9,12,_,14,12,9,_],[7,11,14,_,17,14,11,_],[12,_,_,_,12,_,_,_]],
+  beat(ti,i,ch,M){if(i===0||i===3||i===4||i===6)tone(hz((i===4?ch[0]+7:ch[0])-12),ti,0.24,'sine',0.16,0,M);   // 3-3-2 bass
+   noise(ti,0.05,6000,5000,1.5,i%2?0.035:0.02,M);if(i===2||i===6)noise(ti,0.06,900,700,4,0.12,M);       // shaker, wood block
+   if(i===1||i===5)for(const n of ch)tone(hz(n),ti,0.09,'triangle',0.045,0,M);},
+  lead(f,ti,M){tone(f,ti,0.28,'sine',0.11,0,M);tone(f*2.01,ti,0.18,'sine',0.05,0,M);tone(f*3,ti,0.06,'sine',0.02,0,M);}},     // steel drum
+ {name:'8-bit',bpm:140,prog:['C','Am','F','G','C','Am','F','G'],
+  mel:[[12,14,16,_,19,_,16,_],[16,_,12,_,9,_,12,_],[17,_,16,14,12,_,14,_],[14,_,11,_,7,_,_,_],[12,14,16,_,19,_,21,_],[19,_,16,_,12,_,16,_],[17,16,14,12,14,_,11,_],[12,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M,e){tone(hz(ch[0]-12+(i%2?12:0)),ti,0.1,'square',0.05,0,M);noise(ti,0.02,9000,8000,2,0.025,M);if(i===2||i===6)noise(ti,0.08,2500,1500,0.8,0.12,M);
+   for(let k=0;k<2;k++)tone(hz(ch[(i*2+k)%3]+12),ti+k*e/2,e/2*0.9,'square',0.022,0,M);},                      // arpeggio
+  lead(f,ti,M){tone(f,ti,0.16,'square',0.06,0,M);}},
+ {name:'march',bpm:118,prog:['C','G7','G7','C','C','F','G','C'],
+  mel:[[7,_,7,9,7,_,4,_],[5,_,5,7,5,_,2,_],[2,_,2,4,5,_,7,_],[4,_,7,_,12,_,_,_],[12,_,11,_,9,_,7,_],[9,_,7,_,5,_,4,_],[2,_,4,_,5,_,11,_],[12,_,_,_,12,_,_,_]],
+  beat(ti,i,ch,M,e,bar){if(i===0||i===4)tone(hz((i===0?ch[0]:ch[0]+7)-24),ti,0.25,'triangle',0.2,0,M);   // tuba
+   if(i===2||i===6){for(const n of ch)tone(hz(n),ti,0.12,'triangle',0.05,0,M);noise(ti,0.09,3000,2000,0.7,0.13,M);}
+   if(bar%4===3&&i>=4)for(let k=0;k<2;k++)noise(ti+k*e/2,0.04,3000,2000,0.7,0.07,M);},                      // snare roll
+  lead(f,ti,M){tone(f*2,ti,0.4,'sine',0.1,0,M);tone(f*6,ti,0.08,'sine',0.015,0,M);}},                           // glockenspiel
+ {name:'disco',bpm:116,prog:['C','F','C','G','C','F','G','C'],
+  mel:[[_,_,12,_,14,12,_,9],[_,_,9,_,12,9,_,7],[_,_,12,_,14,16,_,14],[12,_,_,_,_,_,_,_],[_,_,16,_,17,16,_,12],[_,_,14,_,12,9,_,12],[_,_,11,_,14,17,_,14],[12,_,_,_,_,_,_,_]],
+  beat(ti,i,ch,M){if(i%2===0)tone(120,ti,0.15,'sine',0.11,45,M);else noise(ti,0.12,8000,7000,1,0.03,M);if(i===2||i===6)clap(ti,M,0.18);
+   tone(hz(ch[0]-12+(i%2?12:0)),ti,0.13,'sawtooth',0.045,0,M);if(i===3||i===7)for(const n of ch)tone(hz(n+12),ti,0.08,'square',0.02,0,M);},
+  lead(f,ti,M){tone(f,ti,0.3,'triangle',0.12,0,M);tone(f*2,ti,0.2,'sine',0.03,0,M);}}
+];
+function clap(t,M,v){noise(t,0.09,1800,1300,1.4,v,M);noise(t+0.012,0.07,2400,1600,1.6,v*0.45,M);}
 function music(){
   if(!A.c||!S.music)return;const c=A.c;
-  // duck under the talking voice
-  if(A.mus){const tgt=(window.speechSynthesis&&speechSynthesis.speaking)||(A.talkUntil&&c.currentTime<A.talkUntil)?0.18:0.5;A.mus.gain.value+=(tgt-A.mus.gain.value)*0.15;}
+  if(A.mus){const tgt=A.talkUntil&&c.currentTime<A.talkUntil?0.18:0.5;A.mus.gain.value+=(tgt-A.mus.gain.value)*0.15;}   // duck under the voice
   if(c.currentTime<A.next-0.15)return;
   const t=Math.max(A.next,c.currentTime+0.05);
   const sc=scene||{};
@@ -211,18 +233,13 @@ function music(){
     [r,r+2,r+4].forEach(n=>{const f=note(n-5);const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.05,t+0.6*slow);g.gain.linearRampToValueAtTime(0.0001,t+2.6*slow);o.connect(g);g.connect(A.mus);o.start(t);o.stop(t+2.8*slow);});
     for(let k=0;k<4;k++){if(Math.random()<0.55)tone(note(r+5+[0,2,4,5,7][(Math.random()*5)|0]),t+k*0.6*slow,0.9,'sine',0.035,0,A.mus);}
     A.next=t+2.4*slow;A.bar++;return;}
-  const e=60/MBPM/2,key=MKEY[(sc.root||0)%5],bar=A.bar%8,ch=MCH[bar].map(x=>x+key),M=A.mus;
-  const sec=Math.floor(A.bar/8)%4;   // every 4th time round the melody rests and the band grooves
-  for(let i=0;i<8;i++){const ti=t+i*e;
-    if(i%4===0){tone(130,ti,0.14,'sine',0.09,48,M);}                                   // soft kick on 1 and 3
-    if(i===2||i===6){noise(ti,0.09,1800,1300,1.4,0.22,M);noise(ti+0.012,0.07,2400,1600,1.6,0.1,M);}   // clap on 2 and 4
-    noise(ti,0.035,7000,6000,2,i%2?0.02:0.035,M);                                       // shaker
-    if(i%2===0){const bn=i%4===0?ch[0]:ch[0]+7;tone(hz(bn-12),ti,0.2,'triangle',0.13,0,M);}   // oom-pah bass
-    else{for(const n of ch)tone(hz(n),ti,0.11,'triangle',0.06,0,M);}                   // offbeat plucks
-    const m=MMEL[bar][i];
-    if(sec!==3&&m!==null){const f=hz(m+key+12);tone(f,ti,0.34,'sine',0.12,0,M);tone(f*2,ti,0.12,'triangle',0.03,0,M);tone(f*4,ti,0.04,'sine',0.02,0,M);}
-    else if(sec===3&&i===7&&Math.random()<0.5)tone(hz(ch[2]+24),ti,0.25,'sine',0.04,0,M);
-  }
+  // a new style every 2 minutes, changing at the start of a phrase
+  if(A.sty===undefined){A.sty=0;A.styT=t;}
+  if(t-A.styT>=120&&A.bar%8===0){A.sty=(A.sty+1)%MSTY.length;A.styT=t;}
+  const st=MSTY[A.sty],e=60/st.bpm/2,key=MKEY[(sc.root||0)%5],bar=A.bar%8,ch=CH[st.prog[bar]].map(x=>x+key),M=A.mus;
+  const rest=Math.floor(A.bar/8)%4===3;   // every 4th time round the melody rests and the band grooves
+  for(let i=0;i<8;i++){const ti=t+i*e;st.beat(ti,i,ch,M,e,bar);
+    const m=st.mel[bar][i];if(!rest&&m!==null)st.lead(hz(m+key+12),ti,M);}
   A.next=t+8*e;A.bar++;
 }
 
@@ -855,21 +872,6 @@ const LET=[
 ];
 function resample(pts,step){const o=[[pts[0][0],pts[0][1]]];let acc=0;for(let i=1;i<pts.length;i++){let x0=pts[i-1][0],y0=pts[i-1][1];const x1=pts[i][0],y1=pts[i][1];let d=Math.hypot(x1-x0,y1-y0);while(d>0&&acc+d>=step){const t=(step-acc)/d;x0+=(x1-x0)*t;y0+=(y1-y0)*t;o.push([x0,y0]);d=Math.hypot(x1-x0,y1-y0);acc=0;}acc+=d;}const l=pts[pts.length-1],q=o[o.length-1];if(Math.hypot(l[0]-q[0],l[1]-q[1])>step*0.3)o.push([l[0],l[1]]);return o;}
 const EMOJI_FONT='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-// Talking voice: the most natural, gentle girl's voice this device has. Premium/Enhanced voices (downloaded in
-// Settings, Accessibility, Spoken Content, Voices) sound far more human than the default ones.
-const GIRL=['ava','zoe','samantha','allison','susan','nicky','evelyn','karen','serena','moira','tessa','kate','fiona','victoria','catherine','aria','jenny','michelle','emma','sonia','libby','natasha','google us english','google uk english female'];
-let VOICE=null;
-function pickVoice(){
-  if(!window.speechSynthesis)return;const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));let best=null,bs=-1e9;
-  for(const v of vs){const nm=v.name.toLowerCase(),id=(v.voiceURI||'').toLowerCase();const gi=GIRL.findIndex(g=>nm.startsWith(g)||nm.includes(' '+g)||id.includes('.'+g));
-    if(gi<0)continue;let sc=100-gi*3;
-    if(/premium/.test(nm+id))sc+=300;else if(/enhanced/.test(nm+id))sc+=200;else if(/natural|online|neural/.test(nm))sc+=250;
-    if(/en[-_]us/i.test(v.lang))sc+=15;if(v.localService===false&&!/natural|online/.test(nm))sc-=5;
-    if(sc>bs){bs=sc;best=v;}}
-  VOICE=best;voiceLabel();}
-function voiceLabel(){const el=document.getElementById('voiceName');if(el)el.textContent=S.voiceSrc!=='device'?'Voice: recorded (natural girl\'s voice)':VOICE?'Voice: '+VOICE.name:'Voice: device default';
-}
-if(window.speechSynthesis){pickVoice();speechSynthesis.addEventListener&&speechSynthesis.addEventListener('voiceschanged',pickVoice);}
 // Recorded voice: natural clips made ahead of time (voice/*.mp3, Kokoro "Heart" voice), played through Web Audio.
 const CLIP={map:null,buf:{},cur:null};
 fetch('voice/index.json').then(r=>r.json()).then(m=>{CLIP.map=m;}).catch(()=>{});
@@ -878,14 +880,11 @@ function clipPreload(){if(!CLIP.map||!A.c||CLIP.pre)return;CLIP.pre=1;const fs=O
 function clipPlay(t){
   const f=CLIP.map&&CLIP.map[t];if(!f||!A.c)return false;
   clipLoad(f).then(b=>{if(CLIP.cur){try{CLIP.cur.stop();}catch(e){}}const s=A.c.createBufferSource();s.buffer=b;const g=A.c.createGain();g.gain.value=1.3;s.connect(g);g.connect(A.m);s.start();CLIP.cur=s;A.talkUntil=A.c.currentTime+b.duration;})
-    .catch(()=>{CLIP.buf[f]=null;speak(t);});
+    .catch(()=>{CLIP.buf[f]=null;});
   return true;
 }
-function say(t){if(!S.speech)return;if(S.voiceSrc!=='device'&&t.trim()&&clipPlay(t))return;speak(t);}
-function speak(t){if(!S.speech||!window.speechSynthesis)return;try{if(!VOICE)pickVoice();speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);
-  if(VOICE){u.voice=VOICE;u.lang=VOICE.lang;}else u.lang='en-US';
-  const fancy=VOICE&&/premium|enhanced|natural|neural/i.test(VOICE.name+VOICE.voiceURI);
-  u.rate=0.88;u.pitch=fancy?1.05:1.15;u.volume=1;speechSynthesis.speak(u);}catch(e){}}
+function say(t){if(!S.speech||!t.trim())return;clipPlay(t);}
+
 const letters={root:1,goal:1e9,
   enter(){this.i=((S.letter%26)+26)%26;this.setup(true);},
   setup(speak){const d=LET[this.i];this.d=d;this.si=0;this.state='trace';this.t=0;this.idle=0;this.items=[];this.demoT=-1;this.layout(null);if(speak)setTimeout(()=>say(`Let's make ${d.c}!`),400);},
@@ -946,7 +945,7 @@ const SCENES=[bubbles,fruit,blocks,soccer,race,city,robots,laser];
 const LINES={"intro":{"bubbles":"Pop the bubbles!","fruit":"Slice the fruit!","blocks":"Smash the block towers!","soccer":"Kick the ball into the goal!","race":"Make the race cars zoom!","city":"Help the hero smash the rocks!","robots":"Find the friends in the robot boxes!","laser":"Draw with your laser wand!","goodnight":"Goodnight, sweetie. You did so great today. Time to rest."},"cheer":{"bubbles":["Pop!","You popped it!","Pop, pop, pop!"],"fruit":["Slice!","Yummy!","So juicy!"],"blocks":["Crash!","Boom! Down it goes!"],"soccer":["Goal!","What a kick!"],"race":["Zoom, zoom!","Vroom!"],"city":["Hero power!","You saved the day!"],"robots":["Beep boop!","Hello, robot!"],"laser":["Zap!","So cool!"]},"praise":["Great job!","You did it!","Wow!","Amazing!","Yay!","Nice one!"],"spell":["Magic!","Abracadabra!","What a spell!","Sparkle magic!"],"friend":"You made a new friend!"};
 const SN=new Map([[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight']]);
 let talkCool=0,spellCool=0,lastScore=0;
-function talking(){return (A.c&&A.talkUntil&&A.c.currentTime<A.talkUntil)||(window.speechSynthesis&&speechSynthesis.speaking);}
+function talking(){return A.c&&A.talkUntil&&A.c.currentTime<A.talkUntil;}
 function chatter(t){if(!S.speech||!t||talking())return;say(t);}
 const ROT_N=5; // play breaks rotate through the first five
 const SCENE_ICONS=['Bubble pop','Fruit slice','Block smash','Soccer goals','Race cars','Hero city','Robot crates','Laser power'];
@@ -1020,7 +1019,6 @@ const TG_AFTER={
   music:()=>{if(A.mus)A.mus.gain.value=S.music?0.5:0;},
   wandMode:()=>{armWand.active=false;if(T.on){aiInit();aiLoads();}},
   thermal:()=>{silC.style.display=S.thermal==='off'||!T.on?'none':'block';silC.classList.toggle('full',S.thermal==='full');if(T.on){aiInit();aiLoads();}},
-  voiceSrc:()=>voiceLabel(),
   player:()=>{if(S.player==='little')S.ease='easy';if(S.player==='big')S.ease='normal';}};
 document.querySelectorAll('#panel .tg').forEach(b=>b.onclick=()=>{const k=b.dataset.k;S[k]=!S[k];save();TG_AFTER[k]&&TG_AFTER[k]();syncPanel();});
 document.querySelectorAll('#panel .seg').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=g.dataset.k;S[k]=g.dataset.num?+b.dataset.v:b.dataset.v;save();TG_AFTER[k]&&TG_AFTER[k]();syncPanel();});
@@ -1032,7 +1030,7 @@ $('bLight').onclick=()=>{const hw=T.on&&T.caps&&T.caps.torch;if(hw||!T.on){S.tor
   if(T.on&&!hw)showNote(S.facing==='user'?'The front camera has no light. Flip to the back camera, or turn on Screen light.':'This camera has no light. Hold a phone flashlight right next to it, or use a light-up wand tip.',7);
   syncPanel();};
 $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters'?'letters':sceneIdx,true);syncPanel();};
-$('voiceTest').onclick=()=>{audioInit();pickVoice();voiceLabel();const sp=S.speech;S.speech=true;say('Hi friend! Wave your magic wand, and let\'s make some magic!');S.speech=sp;};
+$('voiceTest').onclick=()=>{audioInit();clipPreload();const sp=S.speech;S.speech=true;say('Hi friend! Wave your magic wand, and let\'s make some magic!');S.speech=sp;};
 $('camRestart').onclick=()=>{S.useCam=true;save();camStart();syncPanel();};
 $('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();syncPanel();};
 $('ignore').onclick=ignoreNow;$('clearIgnore').onclick=()=>T.mask.fill(0);
@@ -1085,7 +1083,7 @@ function frameBody(){
     scene.update(dt);sceneT+=dt;
     {const sc=scene.score||0;if(sc<lastScore)lastScore=sc;else if(sc>lastScore){lastScore=sc;const nm=SN.get(scene);
       if(nm&&scene!==goodnight&&NOW>talkCool&&Math.random()<0.55){talkCool=NOW+7000;const c=LINES.cheer[nm];chatter(c&&Math.random()<0.65?pick(c):pick(LINES.praise));}}}updFlyers(dt);updHelper(dt);updTrans(dt);updP(dt);gestFlash=Math.max(0,gestFlash-dt);
-    if(scene!==goodnight&&!trans){if(S.timer&&sessionT>=S.timer*60)goScene('night-night');else if(scene!==letters){const BL={short:[0,80,1,180],medium:[60,150,1,300],long:[120,240,2,420]}[S.breakLen]||[120,240,2,420];if(S.mode==='letters'){if((scene.score>=Math.min(scene.goal,8)&&sceneT>=BL[0])||sceneT>BL[1])goScene('letters');}else if((scene.score>=scene.goal*BL[2]&&sceneT>=BL[0])||sceneT>BL[3])goScene((sceneIdx+1)%ROT_N);}}
+    if(scene!==goodnight&&!trans){if(S.timer&&sessionT>=S.timer*60)goScene('night-night');else if(scene!==letters){if(sceneT>=120)goScene(S.mode==='letters'?'letters':(sceneIdx+1)%ROT_N);}}
     music();if(saveT){saveT=0;save();}
   }
   for(const w of allWands()){w.lx=w.x;w.ly=w.y;}
