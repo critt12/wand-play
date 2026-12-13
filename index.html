@@ -160,7 +160,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v34';
+const VER='v35';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -178,6 +178,8 @@ let saveT=0;
 if(!S.mir27){S.mir27=1;S.mirror=true;}   // the camera faces the player: mirrored is always right; undo any old accidental flip
 // v34: the screen glow is no longer switched on by itself (v33 did; it read as a stray white bar): it is off again until chosen in Screen light
 if(!S.g34){S.g34=1;if(S.g33)S.glow=false;}
+// v35: a grip learned before v35 may have come from a ceiling lamp: start fresh
+if(!S.g35){S.g35=1;delete S.grip;}
 if((S.ver|0)<7){S.ver=7;S.thr=205;}if((S.ver|0)<9){S.ver=9;S.ai=false;S.thermal='corner';}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
 
@@ -463,6 +465,8 @@ function pendCheck(w){
 const T={fit:{ox:0,oy:0,sw:320,sh:240},vw:0,vh:0,on:false,v:$('cam'),w:320,h:240,res:null,fresh:false,frames:0,fps:0,fpsT:0,bright:0,err:'',lastVT:-1,cand:null,data:null};
 T.pc=document.createElement('canvas');T.pc.width=T.w;T.pc.height=T.h;T.px=T.pc.getContext('2d',{willReadFrequently:true});
 const NPX=T.w*T.h;T.hot=new Float32Array(NPX);T.mask=new Uint8Array(NPX);T.raw=new Uint8Array(NPX);T.bm=new Uint8Array(NPX);T.lab=new Int32Array(NPX);T.stack=new Int32Array(NPX);T.bg=new Float32Array(NPX);T.sil=new Uint8Array(NPX);T.bgN=0;
+// v35: fixed lights (ceiling lamps and the like) found during this session: a spot there is never the tip
+T.bans=[];const banned=(x,y)=>(T.ban&&NOW<T.ban.until&&Math.hypot(x-T.ban.x,y-T.ban.y)<12)||T.bans.some(q=>Math.hypot(x-q.x,y-q.y)<7);
 const silC=$('sil'),silX=silC.getContext('2d'),silImg=silX.createImageData(160,120);T.lum=new Uint8Array(NPX);T.ii=new Uint32Array((T.w+1)*(T.h+1));T.trk=null;T.acq=[];
 let camGen=0;
 function camStage(m){T.stage=m;T.stageAt=performance.now();}
@@ -484,13 +488,13 @@ async function camStart(){
   v.style.display='block';silC.style.display='none';silC.classList.toggle('full',S.thermal==='full');T.bgN=0;
   try{const tr=st.getVideoTracks()[0];T.track=tr;const c=tr.getCapabilities?tr.getCapabilities():{};T.caps=c;const se=tr.getSettings?tr.getSettings():{};T.capsTxt=`${se.width||'?'}x${se.height||'?'} @${se.frameRate?Math.round(se.frameRate):'?'}fps`+(c.torch?' · torch available':'');T.torchOn=false;}catch(e){}
   const pp=v.play();if(pp&&pp.catch)pp.catch(e=>{T.playErr=e&&e.name;});
-  T.lastFrameAt=0;T.on=true;T.err='';T.trk=null;T.acq=[];T.bgN=0;T.total=0;T.startAt=performance.now();T.newFrame=true;
+  T.lastFrameAt=0;T.on=true;T.err='';T.trk=null;T.acq=[];T.bans=[];T.bgN=0;T.total=0;T.startAt=performance.now();T.newFrame=true;
   if(v.requestVideoFrameCallback&&!T.rvfcOn){T.rvfcOn=true;const cb=()=>{T.newFrame=true;v.requestVideoFrameCallback(cb);};v.requestVideoFrameCallback(cb);}
 }
 // live status while the camera starts
 // show the camera picture only while live frames are really arriving
 // v33 FIX 20: a plain-words hint about the light, from what the camera sees
-function lightHint(){if(!T.on||!T.p99)return '';if(T.dim)return ' · Room looks dark: turn lights on, and best of all put a lamp or phone light right beside the iPad camera.';
+function lightHint(){if(!T.on||!T.p99)return '';if(T.bans&&T.bans.length)return ' · The camera sees '+(T.bans.length>1?T.bans.length+' lamps':'a lamp')+' (ignored now). Best: iPad at chest height, tilted so ceiling lights are out of the picture, and a light right beside the camera so the tip shines.';if(T.dim)return ' · Room looks dark: turn lights on, and best of all put a lamp or phone light right beside the iPad camera.';
   if(FU.src!=='tip'&&NOW-(FU.tipAt||0)>5000)return S.glow?' · Tip not shining: a lamp or phone light right beside the camera will make it glow.':' · Tip not shining: turn on Screen light, or put a light right beside the camera.';
   if((T.fps|0)>0&&T.fps<18)return ' · The camera is slow (low light makes it slower): more light helps.';return '';}
 function camLive(){return T.on&&!!T.stream&&(!T.track||T.track.readyState==='live')&&NOW-(T.lastFrameAt||-1e9)<1500;}
@@ -588,9 +592,15 @@ function camProcess(){
   let meas=null;const tk=T.trk;
   if(tk){const kf=Math.max(1,Math.min(10,(NOW-(tk.t||NOW-33))/33));tk.t=NOW;const px=tk.x+tk.vx*kf,py=tk.y+tk.vy*kf,sp=Math.hypot(tk.vx,tk.vy)*kf,gate=Math.min(160,24+1.5*sp)*Math.pow(1.5,tk.miss);let bd=1e9;
     const gate2=Math.min(gate,40);for(const b of blobs.concat(soft)){if(b.out)continue;const dd=Math.hypot(b.x-px,b.y-py);if(dd<(soft.includes(b)?gate2:gate)){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
-    if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12){if(RC&&meas.ci>=0)RC[meas.ci][3]=6;meas=null;}
+    if(meas&&banned(meas.x,meas.y)){if(RC&&meas.ci>=0)RC[meas.ci][3]=6;meas=null;}
     if(meas){T.tipPk=T.tipPk?T.tipPk*0.9+meas.pk*0.1:meas.pk;const rx=meas.x-px,ry=meas.y-py;tk.x=px+0.85*rx;tk.y=py+0.85*ry;tk.vx+=0.4*rx/kf;tk.vy+=0.4*ry/kf;tk.miss=0;tk.n=meas.n;}
-    if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>8000)tk.h.shift();
+    if(meas){const hf=typeof FU!=='undefined'&&FU.hand&&NOW-FU.handAt<300?FU.hand:null;(tk.h=tk.h||[]).push([NOW,tk.x,tk.y,hf?hf.x:null,hf?hf.y:null,hf?hf.s:0]);while(tk.h.length&&NOW-tk.h[0][0]>8000)tk.h.shift();
+      // v35: a spot that stays put for 2 s while the wand hand moves about is not in that hand: a lamp. It is ignored for the rest of the session
+      // (this does not trust the learned grip, which a lamp can itself have taught)
+      {const r2=tk.h.filter(q=>NOW-q[0]<2000);if(r2.length>=20&&NOW-tk.h[0][0]>=2000){let tx=0,hx0=1e9,hx1=-1e9,hy0=1e9,hy1=-1e9,hn=0,hs=0;
+        for(const q of r2){tx=Math.max(tx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(q[3]!=null){hn++;hs+=q[5];hx0=Math.min(hx0,q[3]);hx1=Math.max(hx1,q[3]);hy0=Math.min(hy0,q[4]);hy1=Math.max(hy1,q[4]);}}
+        if(tx<2.5&&hn>=r2.length*0.4&&Math.hypot(hx1-hx0,hy1-hy0)>Math.max(10,3*hs/hn)){if(T.bans.length<12)T.bans.push({x:tk.x,y:tk.y});recEv('lamp',[+tk.x.toFixed(1),+tk.y.toFixed(1)]);T.trk=null;meas=null;}}}}
+    if(meas){
       const handOK=FU.pred&&NOW-FU.handAt<1500&&Math.hypot(FU.pred.x-tk.x,FU.pred.y-tk.y)<Math.max(12,2.5*(FU.hand?FU.hand.s:6));
       if(handOK)tk.born=NOW;   // the hand holding the wand says this is the tip: keep it, however still
       else if(NOW-(tk.born||(tk.born=NOW))>8000){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<3){T.ban={x:tk.x,y:tk.y,until:NOW+8000};recEv('ban');T.trk=null;meas=null;}}}
@@ -602,7 +612,7 @@ function camProcess(){
     T.acq=next.slice(0,40);let best=null,bs=-1e9;
     const hp=aiHandPrior();
     const PR=FU.pred&&NOW-FU.handAt<400?FU.pred:null,PRr=PR?Math.max(18,3*(FU.hand?FU.hand.s:6)):0;
-    for(const a of T.acq){if(a.dimOut)continue;const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;const nearP=PR&&Math.hypot(a.x-PR.x,a.y-PR.y)<PRr;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.out&&(a.c<6||hn<=0))continue;if(a.c<(nearP?1:hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25+(nearP?40:0);if(sc>bs){bs=sc;best=a;}}
+    for(const a of T.acq){if(a.dimOut)continue;const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;const nearP=PR&&Math.hypot(a.x-PR.x,a.y-PR.y)<PRr;if(banned(a.x,a.y)&&Math.hypot(a.vx,a.vy)<2)continue;if(a.out&&(a.c<6||hn<=0))continue;if(a.c<(nearP?1:hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25+(nearP?40:0);if(sc>bs){bs=sc;best=a;}}
     if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW,born:NOW};meas=best;T.acq=[];}}
   if(meas&&T.trk){let fx=T.trk.x,fy=T.trk.y;const rf=tipRefine(v,meas.x,meas.y,thr);if(rf){fx=rf.x;fy=rf.y;}T.res={x:fx/w,y:fy/h,n:T.trk.n};T.fresh=true;}
   if(RC&&meas&&meas.ci>=0)RC[meas.ci][3]=7;
@@ -704,7 +714,7 @@ function aiHandPrior(){
 // All positions here are in tip-finder pixels (320x240).
 const WANT_HANDS=()=>S.handHelp!==false||S.ai||ARM();
 const GRIP0={a:1.5,b:4.2,len:4.46};   // a fist round a wand: the stick runs out past the thumb side, tipped a little toward the fingers
-const FU={src:'',hand:null,handRef:null,handAt:0,handFT:0,hv:{x:0,y:0},tv:{x:0,y:0},cand:null,candN:0,off:S.grip&&S.grip.len>1&&S.grip.len<9?{a:S.grip.a,b:S.grip.b,len:S.grip.len,n:5}:{a:GRIP0.a,b:GRIP0.b,len:0,n:0},corr:{x:0,y:0},out:null,tipCam:null,tipAt:0,pred:null,fed:0,lastW:null,
+const FU={src:'',hand:null,handRef:null,handAt:0,handFT:0,hv:{x:0,y:0},tv:{x:0,y:0},cand:null,candN:0,off:S.grip&&S.grip.len>1&&S.grip.len<9&&S.grip.a>-0.5?{a:S.grip.a,b:S.grip.b,len:S.grip.len,n:5}:{a:GRIP0.a,b:GRIP0.b,len:0,n:0},corr:{x:0,y:0},out:null,tipCam:null,tipAt:0,pred:null,fed:0,lastW:null,
   hT:[],swN:0,stk:null,stkNow:null,stkF:-1,soff:{a:GRIP0.a,b:GRIP0.b,n:0},poff:{a:2.2,b:0,len:2.2,n:0},sv:{x:0,y:0},mKey:'',pend:null,lastTgt:null};
 // hand frame: palm centre, axis u from wrist to middle knuckle, size = that distance
 // u: wrist to middle knuckle; v: pinky knuckle to index knuckle (made square to u). Same meaning for a left or right hand.
@@ -847,8 +857,10 @@ function fuStep(dt){
     if(FU.tipCam&&NOW-FU.tipAt<120){const d=NOW-FU.tipAt;if(d>4){const k=0.5;FU.tv.x+=((tip.x-FU.tipCam.x)/d-FU.tv.x)*k;FU.tv.y+=((tip.y-FU.tipCam.y)/d-FU.tv.y)*k;}}else FU.tv={x:0,y:0};
     FU.tipCam=tip;FU.tipAt=NOW;if(ARM())armTip();
     // learn the grip: where the tip sits in the hand's frame
-    if(FU.hand&&NOW-FU.handAt<250){const h=fuHandNow(),dx=tip.x-h.x,dy=tip.y-h.y,a=(dx*h.ux+dy*h.uy)/h.s,b=(dx*h.vx+dy*h.vy)/h.s,len=Math.hypot(a,b),o=h.pose?FU.poff:FU.off;
-      if(len<12){const k=o.n<5?0.4:0.08;o.a+=(a-o.a)*k;o.b+=(b-o.b)*k;o.len=o.n?o.len+(len-o.len)*k:len;o.n++;
+    // v35: only from a tip that is moving (a still spot may be a lamp that happens to sit near the hand)
+    const tkh=T.trk&&T.trk.h?T.trk.h.filter(q=>NOW-q[0]<1000):[];let tmv=0;for(const q of tkh)tmv=Math.max(tmv,Math.hypot(q[1]-tkh[tkh.length-1][1],q[2]-tkh[tkh.length-1][2]));
+    if(FU.hand&&NOW-FU.handAt<250&&tmv>2){const h=fuHandNow(),dx=tip.x-h.x,dy=tip.y-h.y,a=(dx*h.ux+dy*h.uy)/h.s,b=(dx*h.vx+dy*h.vy)/h.s,len=Math.hypot(a,b),o=h.pose?FU.poff:FU.off;
+      if(len<12&&a>-0.5){const k=o.n<5?0.4:0.08;o.a+=(a-o.a)*k;o.b+=(b-o.b)*k;o.len=o.n?o.len+(len-o.len)*k:len;o.n++;
         if(!h.pose&&o.n%60===20){S.grip={a:+o.a.toFixed(2),b:+o.b.toFixed(2),len:+o.len.toFixed(2)};saveT=1;}}}}
   // v31 FIX 2: the stick, measured on every new camera frame while the tip itself is not seen
   if(T.total!==FU.stkF){FU.stkF=T.total;FU.stkNow=null;const h0=FU.hand&&NOW-FU.handAt<handLife(600)?fuHandNow():null;
@@ -1744,6 +1756,7 @@ function recDrawCam(x){
     x.save();x.scale(S.mirror?-1:1,1);x.fillStyle='#fa0';x.font='bold 13px sans-serif';x.fillText(a.arm.toFixed(1),(S.mirror?-1:1)*(a.wx*k)+(S.mirror?-24:4),a.wy*k-6);x.restore();}   // arms from the body pose, with their wand score
   if(FU.handRef&&FU.handRef.pose&&FU.hand){const b=FU.hand.s*1.5*k;x.strokeStyle='#3f3';x.lineWidth=2;x.setLineDash([6,4]);x.strokeRect(FU.hand.x*k-b,FU.hand.y*k-b,b*2,b*2);x.setLineDash([]);}   // wand hand known only from the pose
   x.lineWidth=2;for(const b of T.blobsDbg||[]){x.strokeStyle=b.out?'rgba(255,0,255,.5)':'#f0f';x.beginPath();x.arc(b.x*k,b.y*k,5,0,TAU);x.stroke();}   // bright spots considered
+  for(const q of T.bans){x.strokeStyle='#f80';x.beginPath();x.moveTo(q.x*k-6,q.y*k-6);x.lineTo(q.x*k+6,q.y*k+6);x.moveTo(q.x*k+6,q.y*k-6);x.lineTo(q.x*k-6,q.y*k+6);x.stroke();}
   if(T.ban&&NOW<T.ban.until){x.strokeStyle='#f80';x.beginPath();x.moveTo(T.ban.x*k-8,T.ban.y*k-8);x.lineTo(T.ban.x*k+8,T.ban.y*k+8);x.stroke();}
   if(FU.pred){const p=FU.pred;x.strokeStyle='#ffd23d';x.lineWidth=3;x.beginPath();x.moveTo(p.x*k-9,p.y*k-9);x.lineTo(p.x*k+9,p.y*k+9);x.moveTo(p.x*k+9,p.y*k-9);x.lineTo(p.x*k-9,p.y*k+9);x.stroke();}
   if(FU.stk&&NOW-FU.stk.at<200){const q=FU.stk,L2=q.len*(FU.hand?FU.hand.s:8);x.strokeStyle=FU.stkNow?'#22d3ee':'rgba(34,211,238,.45)';x.lineWidth=3;x.beginPath();x.moveTo((q.x-q.ex*L2)*k,(q.y-q.ey*L2)*k);x.lineTo(q.x*k,q.y*k);x.stroke();}   // wand stick found
