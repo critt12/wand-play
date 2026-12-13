@@ -160,7 +160,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v31';
+const VER='v32';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -537,7 +537,7 @@ function camProcess(){
     if(T.dim){thr=Math.round(Math.max(120,Math.min(thr,T.p99*0.97)));lo=thr-60;}}
   const R=7,ready=T.bgN>2,dim=T.dim,coreT=dim?thr+8:ir?Math.max(thr,235):245;
   // where the wand hand says the tip is, a bright spot counts even if it has never moved (a wand held still from the start)
-  const PP=typeof FU!=='undefined'&&FU.pred&&NOW-FU.handAt<600?FU.pred:null,PR=PP?Math.max(10,2.5*FU.hand.s):0;
+  const PP=typeof FU!=='undefined'&&FU.pred&&NOW-FU.handAt<600?FU.pred:null,PR=PP?Math.max(10,2.5*(FU.hand?FU.hand.s:6)):0;
   for(let y=0,i=0,j=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
     for(let x=0;x<w;x++,i++,j+=4){const g=lum[i];if(g<lo){raw[i]=0;bm[i]=0;continue;}
       const r=d[j],gg=d[j+1],b=d[j+2],mx=r>gg?(r>b?r:b):(gg>b?gg:b),mn=r<gg?(r<b?r:b):(gg<b?gg:b);
@@ -572,7 +572,7 @@ function camProcess(){
   // FIX 4: once the wand hand is known, a bright spot only counts within wand reach of that hand: faces, lamps and other people are ignored
   // (a spot near a different hand may still win, but only after it has shown up steadily: then that hand becomes the wand hand)
   const G=fuGate();if(G){const ok=b=>{const d=Math.hypot(b.x-G.x,b.y-G.y);return d<G.r&&d>G.rmin;};for(const b of blobs){b.out=!ok(b);if(RC&&b.out&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!ok(soft[k]))soft.splice(k,1);}
-  if(dim){const PRd=PP?Math.max(8,(FU.stkNow?1.2:1.8)*FU.hand.s):0,near=b=>PP&&Math.hypot(b.x-PP.x,b.y-PP.y)<PRd;for(const b of blobs)if(!near(b)){b.out=true;b.dimOut=true;if(RC&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!near(soft[k]))soft.splice(k,1);}
+  if(dim){const PRd=PP?Math.max(8,(FU.stkNow?1.2:1.8)*(FU.hand?FU.hand.s:6)):0,near=b=>PP&&Math.hypot(b.x-PP.x,b.y-PP.y)<PRd;for(const b of blobs)if(!near(b)){b.out=true;b.dimOut=true;if(RC&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!near(soft[k]))soft.splice(k,1);}
   // tracker: alpha-beta with gated search; new tracks need 3 consistent frames
   let meas=null;const tk=T.trk;
   if(tk){const kf=Math.max(1,Math.min(10,(NOW-(tk.t||NOW-33))/33));tk.t=NOW;const px=tk.x+tk.vx*kf,py=tk.y+tk.vy*kf,sp=Math.hypot(tk.vx,tk.vy)*kf,gate=Math.min(160,24+1.5*sp)*Math.pow(1.5,tk.miss);let bd=1e9;
@@ -580,7 +580,7 @@ function camProcess(){
     if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12){if(RC&&meas.ci>=0)RC[meas.ci][3]=6;meas=null;}
     if(meas){T.tipPk=T.tipPk?T.tipPk*0.9+meas.pk*0.1:meas.pk;const rx=meas.x-px,ry=meas.y-py;tk.x=px+0.85*rx;tk.y=py+0.85*ry;tk.vx+=0.4*rx/kf;tk.vy+=0.4*ry/kf;tk.miss=0;tk.n=meas.n;}
     if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>8000)tk.h.shift();
-      const handOK=FU.pred&&NOW-FU.handAt<1500&&Math.hypot(FU.pred.x-tk.x,FU.pred.y-tk.y)<Math.max(12,2.5*FU.hand.s);
+      const handOK=FU.pred&&NOW-FU.handAt<1500&&Math.hypot(FU.pred.x-tk.x,FU.pred.y-tk.y)<Math.max(12,2.5*(FU.hand?FU.hand.s:6));
       if(handOK)tk.born=NOW;   // the hand holding the wand says this is the tip: keep it, however still
       else if(NOW-(tk.born||(tk.born=NOW))>8000){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<3){T.ban={x:tk.x,y:tk.y,until:NOW+8000};recEv('ban');T.trk=null;meas=null;}}}
     else{tk.miss++;tk.vx*=0.7;tk.vy*=0.7;tk.x+=tk.vx;tk.y+=tk.vy;if(tk.miss>5)T.trk=null;}}
@@ -590,7 +590,7 @@ function camProcess(){
       next.push({x:b.x,y:b.y,n:b.n,out:b.out,dimOut:b.dimOut,ci:b.ci,c:prev?prev.c+1:1,vx:prev?b.x-prev.x:0,vy:prev?b.y-prev.y:0});}
     T.acq=next.slice(0,40);let best=null,bs=-1e9;
     const hp=aiHandPrior();
-    const PR=FU.pred&&NOW-FU.handAt<400?FU.pred:null,PRr=PR?Math.max(18,3*FU.hand.s):0;
+    const PR=FU.pred&&NOW-FU.handAt<400?FU.pred:null,PRr=PR?Math.max(18,3*(FU.hand?FU.hand.s:6)):0;
     for(const a of T.acq){if(a.dimOut)continue;const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;const nearP=PR&&Math.hypot(a.x-PR.x,a.y-PR.y)<PRr;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.out&&(a.c<6||hn<=0))continue;if(a.c<(nearP?1:hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25+(nearP?40:0);if(sc>bs){bs=sc;best=a;}}
     if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW,born:NOW};meas=best;T.acq=[];}}
   if(meas&&T.trk){let fx=T.trk.x,fy=T.trk.y;const rf=tipRefine(v,meas.x,meas.y,thr);if(rf){fx=rf.x;fy=rf.y;}T.res={x:fx/w,y:fy/h,n:T.trk.n};T.fresh=true;}
@@ -636,15 +636,16 @@ function aiInit(){
     wk.onmessage=e=>{const m=e.data;
       if(m.ready){AI.st='on';aiLoads();return;}
       if(m.fail){AI.st='fail';AI.err=m.fail;wk.terminate();return;}
-      if(m.loaded){AI.loaded[m.loaded]='on';if(m.loaded==='hands')AI.dev=m.dev;else AI.segDev=m.dev;return;}
+      if(m.loaded){AI.loaded[m.loaded]='on';if(m.loaded==='hands')AI.dev=m.dev;else if(m.loaded==='seg')AI.segDev=m.dev;return;}
       if(m.loadFail){AI.loaded[m.loadFail]='fail';AI.err=m.loadFail+': '+m.err;return;}
       AI.busy=false;if(m.err)AI.err=m.err;
       if(m.mask){AI.mask=m.mask;AI.mw=m.mw;AI.mh=m.mh;AI.maskT=performance.now();AI.segMs=AI.segMs?AI.segMs*0.8+m.segMs*0.2:m.segMs;}
-      if(m.hands){AI.ms=AI.ms?AI.ms*0.8+m.handMs*0.2:m.handMs;AI.runs++;const sc=m.scores||[];AI.hands=m.hands.map((L,i)=>{const h=handInfo(L);h.score=sc[i]==null?1:sc[i];return h;}).filter(h=>h.score>=0.5);AI.t=performance.now();AI.ft=m.ts||AI.t;if(m.ts){const l=AI.t-m.ts;AI.lat=AI.lat?AI.lat*0.8+l*0.2:l;}}};
+      if(m.pose)AI.pose={L:m.pose,t:performance.now()};AI.crop=m.crop||null;
+      if(m.hands){const hm=m.handMs+(m.poseMs||0);AI.ms=AI.ms?AI.ms*0.8+hm*0.2:hm;AI.runs++;const sc=m.scores||[];AI.hands=m.hands.map((L,i)=>{const h=handInfo(L);h.score=sc[i]==null?1:sc[i];return h;}).filter(h=>h.score>=0.5);AI.t=performance.now();AI.ft=m.ts||AI.t;if(m.ts){const l=AI.t-m.ts;AI.lat=AI.lat?AI.lat*0.8+l*0.2:l;}}};
     wk.postMessage({init:true,base});
   }catch(e){AI.st='fail';AI.err=(e&&e.message)||String(e);}
 }
-function aiLoads(){if(AI.st!=='on')return;if(S.thermal!=='off'&&!AI.loaded.seg){AI.loaded.seg='loading';AI.wk.postMessage({load:'seg'});}if(WANT_HANDS()&&!AI.loaded.hands){AI.loaded.hands='loading';AI.wk.postMessage({load:'hands'});}}
+function aiLoads(){if(AI.st!=='on')return;if(S.thermal!=='off'&&!AI.loaded.seg){AI.loaded.seg='loading';AI.wk.postMessage({load:'seg'});}if(WANT_HANDS()&&!AI.loaded.hands){AI.loaded.hands='loading';AI.wk.postMessage({load:'hands'});}if(WANT_HANDS()&&!AI.loaded.pose){AI.loaded.pose='loading';AI.wk.postMessage({load:'pose'});}}
 function handInfo(L){
   const P=i=>({x:L[i][0],y:L[i][1]});let cx=0,cy=0;for(const i of [0,5,9,13,17]){cx+=L[i][0];cy+=L[i][1];}cx/=5;cy/=5;
   const size=Math.hypot(L[0][0]-L[9][0],L[0][1]-L[9][1])||0.05;
@@ -688,9 +689,12 @@ function hframe(hd){const L=hd.L,wx=L[0].x*T.w,wy=L[0].y*T.h,mx=L[9].x*T.w,my=L[
   let vx=(L[5].x-L[17].x)*T.w,vy=(L[5].y-L[17].y)*T.h;const dd=vx*ux+vy*uy;vx-=dd*ux;vy-=dd*uy;let vl=Math.hypot(vx,vy);if(vl<1e-6){vx=-uy;vy=ux;vl=1;}
   return {x:hd.cx*T.w,y:hd.cy*T.h,ux,uy,vx:vx/vl,vy:vy/vl,s,ref:hd};}
 // FIX 7: hand results arrive late (model time); move the hand on to "now" using its recent speed
-function fuHandNow(){const h=FU.hand;if(!h)return null;const lag=Math.min(180,Math.max(0,NOW-FU.handFT));return {x:h.x+FU.hv.x*lag,y:h.y+FU.hv.y*lag,ux:h.ux,uy:h.uy,vx:h.vx,vy:h.vy,s:h.s};}
+function fuHandNow(){const h=FU.hand;if(!h)return null;const lag=Math.min(180,Math.max(0,NOW-FU.handFT));return {x:h.x+FU.hv.x*lag,y:h.y+FU.hv.y*lag,ux:h.ux,uy:h.uy,vx:h.vx,vy:h.vy,s:h.s,pose:h.pose};}
+// how long a hand result stays usable: longer when the models run slowly (the body pose adds time on older iPads)
+const handLife=k=>Math.min(1200,Math.max(k,AI.ms*2.2+100));
 // where the tip should be, from the wand hand and the learned grip (FIX 5: offset in the hand's own frame, so it turns with the hand)
-function fuTipFrom(h){const o=FU.off.n>=5?FU.off:FU.soff.n>=10?FU.soff:FU.off;return {x:h.x+(o.a*h.ux+o.b*h.vx)*h.s,y:h.y+(o.a*h.uy+o.b*h.vy)*h.s};}
+function fuTipFrom(h){if(h.pose&&FU.off.n<5&&FU.soff.n<10)return {x:h.x+h.ux*2.2*h.s,y:h.y+h.uy*2.2*h.s};   // pose-only hand: the wand roughly carries on from the forearm
+  const o=FU.off.n>=5?FU.off:FU.soff.n>=10?FU.soff:FU.off;return {x:h.x+(o.a*h.ux+o.b*h.vx)*h.s,y:h.y+(o.a*h.uy+o.b*h.vy)*h.s};}
 function fuGate(){if(!FU.hand||NOW-FU.handAt>500)return null;const h=fuHandNow(),o=FU.off,L=o.n>=5?o.len:0;
   // FIX 9: once the wand length is learned, a spot much closer (a ring or watch on the hand) or much farther than the tip is rejected
   return {x:h.x,y:h.y,r:Math.max(40,L?L*h.s*1.7:8*h.s),rmin:L?L*h.s*0.4:0};}
@@ -701,22 +705,35 @@ function handCurl(hd){const L=hd.L,P=i=>[L[i].x*T.w,L[i].y*T.h],w=P(0);let r=0;
 const angDiff=(a,b)=>{let d=Math.abs(a-b)%(2*Math.PI);return d>Math.PI?2*Math.PI-d:d;};
 // v31 FIX 2: find the wand itself, lit or not: a thin straight line (darker, or lighter, than both its sides) running out of the fist.
 // Returns its far end (the tip) from a straight-line fit, or null when there is no clear single stick.
-function stickFind(h){
-  const L=T.lum;if(!L||!h||!T.on)return null;const w=T.w,hh=T.h,s=Math.max(3,h.s),o=Math.max(2,Math.min(7,Math.round(0.3*s))),r0=0.9*s,r1=Math.min(6.5*s,150),TH=9;
+// v32: a sharp, small picture around the hand cut straight from the camera video (the 320x240 tip finder is too coarse for
+// a thin stick when the player is far away). Falls back to the tip finder's picture.
+function stickImg(h){
+  const v=T.v,f=T.fit;if(!v||!f||!T.vw)return null;const sc=T.vw/f.sw;
+  if(!(sc>1.3))return {L:T.lum,w:T.w,h:T.h,ox:0,oy:0,k:1};
+  const R=Math.max(14,7*h.s),x0=Math.max(f.ox,h.x-R),y0=Math.max(f.oy,h.y-R),x1=Math.min(f.ox+f.sw,h.x+R),y1=Math.min(f.oy+f.sh,h.y+R);if(x1-x0<8||y1-y0<8)return null;
+  const k=Math.min(3,sc,320/Math.max(x1-x0,y1-y0)),W=Math.max(8,Math.round((x1-x0)*k)),H=Math.max(8,Math.round((y1-y0)*k));
+  const c=T.sc||(T.sc=document.createElement('canvas'));if(c.width<W||c.height<H){c.width=Math.max(W,c.width);c.height=Math.max(H,c.height);T.sx=c.getContext('2d',{willReadFrequently:true});}
+  try{T.sx.drawImage(v,(x0-f.ox)*sc,(y0-f.oy)*sc,(x1-x0)*sc,(y1-y0)*sc,0,0,W,H);const d=T.sx.getImageData(0,0,W,H).data,L=new Uint8Array(W*H);
+    for(let i=0,j=0;i<W*H;i++,j+=4)L[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;return {L,w:W,h:H,ox:x0,oy:y0,k};}catch(e){return {L:T.lum,w:T.w,h:T.h,ox:0,oy:0,k:1};}}
+// v31 FIX 2: find the wand itself, lit or not: a thin straight line (darker, or lighter, than both its sides) running out of the fist.
+// Returns its far end (the tip, in tip-finder pixels) from a straight-line fit, or null when there is no clear single stick.
+function stickFind(h0,img){
+  img=img||stickImg(h0);if(!img||!img.L||!h0||!T.on)return null;
+  const L=img.L,w=img.w,hh=img.h,K=img.k,h={x:(h0.x-img.ox)*K,y:(h0.y-img.oy)*K,ux:h0.ux,uy:h0.uy},s=Math.max(3,h0.s*K),o=Math.max(2,Math.min(10,Math.round(0.3*s))),r0=0.9*s,r1=Math.min(6.5*s,150*K),TH=9,st=1.5;
   const at=(x,y)=>L[(y|0)*w+(x|0)];
   const lineAt=(dx,dy,sg)=>{const px=-dy*o,py=dx*o;let i0=-1,last=-1,miss=0,hits=0,n=0;
-    for(let r=r0;r<=r1;r+=1.5){const x=h.x+dx*r,y=h.y+dy*r;if(x<o+1||y<o+1||x>=w-o-1||y>=hh-o-1)break;
+    for(let r=r0;r<=r1;r+=st){const x=h.x+dx*r,y=h.y+dy*r;if(x<o+1||y<o+1||x>=w-o-1||y>=hh-o-1)break;
       const c=at(x,y),a=at(x+px,y+py),b=at(x-px,y-py),v=sg>0?c-Math.max(a,b):Math.min(a,b)-c;
-      if(v>=TH){if(i0<0){if(r>r0+0.9*s)break;i0=r;}last=r;hits++;miss=0;}else if(i0>=0&&++miss>2)break;else if(i0<0&&r>r0+0.9*s)break;
+      if(v>=TH){if(i0<0){if(r>r0+0.9*s)break;i0=r;}last=r;hits++;miss=0;}else if(i0>=0&&++miss>2+K)break;else if(i0<0&&r>r0+0.9*s)break;
       if(i0>=0)n++;}
-    if(i0<0||last<2.2*s||last-i0<10)return null;const fill=hits/Math.max(1,n-miss);return fill<0.7?null:{end:last,start:i0,fill};};
+    if(i0<0||last<2.2*s||last-i0<10*K)return null;const fill=hits/Math.max(1,n-miss);return fill<0.65?null:{end:last,start:i0,fill};};
   let best=null,second=null;
-  for(let k=0;k<48;k++){const an=k*Math.PI/24,dx=Math.cos(an),dy=Math.sin(an);if(-(dx*h.ux+dy*h.uy)>0.57)continue;   // not back along the forearm
+  for(let k=0;k<72;k++){const an=k*Math.PI/36,dx=Math.cos(an),dy=Math.sin(an);if(-(dx*h.ux+dy*h.uy)>0.57)continue;   // not back along the forearm
     for(const sg of [-1,1]){const q=lineAt(dx,dy,sg);if(!q)continue;q.an=an;q.sg=sg;q.sc=q.end*q.fill;
       if(!best||q.sc>best.sc){if(best&&angDiff(best.an,an)>0.7)second=best;best=q;}else if(angDiff(best.an,an)>0.7&&(!second||q.sc>second.sc))second=q;}}
   if(!best||(second&&second.sc>0.85*best.sc))return null;   // two different lines: not sure which one is the wand
   const dx=Math.cos(best.an),dy=Math.sin(best.an),pts=[];
-  for(let r=best.start;r<=best.end;r+=1.5){const x=h.x+dx*r,y=h.y+dy*r;let bv=-1e9,bo=0;
+  for(let r=best.start;r<=best.end;r+=st){const x=h.x+dx*r,y=h.y+dy*r;let bv=-1e9,bo=0;
     for(let e=-o;e<=o;e++){const xx=x-dy*e,yy=y+dx*e;if(xx<0||yy<0||xx>=w||yy>=hh)continue;const v=best.sg*at(xx,yy)-Math.abs(e)*0.5;if(v>bv){bv=v;bo=e;}}pts.push([x-dy*bo,y+dx*bo]);}
   if(pts.length<5)return null;
   let mx=0,my=0;for(const p of pts){mx+=p[0];my+=p[1];}mx/=pts.length;my/=pts.length;let sxx=0,sxy=0,syy=0;
@@ -724,21 +741,41 @@ function stickFind(h){
   const th=0.5*Math.atan2(2*sxy,sxx-syy);let ex=Math.cos(th),ey=Math.sin(th);if(ex*dx+ey*dy<0){ex=-ex;ey=-ey;}
   let tmax=-1e9;for(const p of pts)tmax=Math.max(tmax,(p[0]-mx)*ex+(p[1]-my)*ey);
   // follow the line itself out to its real end (the hand position is a little old, so the first search ray can cut across the stick)
-  let px=mx+ex*tmax,py=my+ey*tmax,miss=0,lx=px,ly=py;const lim=r1*1.2;
-  for(let k=0;k<lim/1.5;k++){const qx=px+ex*1.5,qy=py+ey*1.5;let bv=-1e9,bx=qx,by=qy;
-    for(let e=-2;e<=2;e++){const xx=qx-ey*e,yy=qy+ex*e;if(xx<o+1||yy<o+1||xx>=w-o-1||yy>=hh-o-1)continue;const c=at(xx,yy),a=at(xx-ey*o,yy+ex*o),b=at(xx+ey*o,yy-ex*o),v=(best.sg>0?c-Math.max(a,b):Math.min(a,b)-c)-Math.abs(e);if(v>bv){bv=v;bx=xx;by=yy;}}
-    if(bv<-1e8)break;px=bx;py=by;if(bv>=TH-2){miss=0;lx=px;ly=py;}else if(++miss>2)break;}
+  let px=mx+ex*tmax,py=my+ey*tmax,miss=0,lx=px,ly=py;const lim=r1*1.2,j=Math.max(2,Math.round(K*1.5));
+  for(let n=0;n<lim/st;n++){const qx=px+ex*st,qy=py+ey*st;let bv=-1e9,bx=qx,by=qy;
+    for(let e=-j;e<=j;e++){const xx=qx-ey*e,yy=qy+ex*e;if(xx<o+1||yy<o+1||xx>=w-o-1||yy>=hh-o-1)continue;const c=at(xx,yy),a=at(xx-ey*o,yy+ex*o),b=at(xx+ey*o,yy-ex*o),v=(best.sg>0?c-Math.max(a,b):Math.min(a,b)-c)-Math.abs(e)/K;if(v>bv){bv=v;bx=xx;by=yy;}}
+    if(bv<-1e8)break;px=bx;py=by;if(bv>=TH-2){miss=0;lx=px;ly=py;}else if(++miss>2+K)break;}
   const len=Math.hypot(lx-h.x,ly-h.y)/s;
-  return {x:lx,y:ly,ex,ey,len,fill:best.fill,dark:best.sg<0};}
+  return {x:img.ox+lx/K,y:img.oy+ly/K,ex,ey,len,fill:best.fill,dark:best.sg<0};}
+// v32 FIX 2: arms from the body pose. Each arm gives a hand frame (even when the hand model cannot see that hand) and a score
+// for how "wand-like" its position is: raised or reaching out scores high, hanging at the side scores zero.
+function poseArms(){
+  const P=AI.pose;if(!P||NOW-P.t>Math.max(500,AI.ms*2.5))return [];const L=P.L,q=i=>({x:L[i][0]*T.w,y:L[i][1]*T.h,v:L[i][2]}),out=[];
+  const sh=[q(11),q(12)],hp=[q(23),q(24)],shY=(sh[0].y+sh[1].y)/2,shW=Math.hypot(sh[0].x-sh[1].x,sh[0].y-sh[1].y);
+  const hipY=hp[0].v>0.3&&hp[1].v>0.3?(hp[0].y+hp[1].y)/2:shY+1.6*Math.max(shW,10);
+  for(const [S0,E,Wr,Ix,Pk] of [[11,13,15,19,17],[12,14,16,20,18]]){const s0=q(S0),e=q(E),w=q(Wr),ix=q(Ix),pk=q(Pk);if(w.v<0.35)continue;
+    let fx=w.x-e.x,fy=w.y-e.y;const fl=Math.hypot(fx,fy)||1;fx/=fl;fy/=fl;let hx=ix.x-w.x,hy=ix.y-w.y;const hl=Math.hypot(hx,hy)||1;hx/=hl;hy/=hl;
+    let ux=fx+hx,uy=fy+hy;const ul=Math.hypot(ux,uy)||1;ux/=ul;uy/=ul;
+    let vx=ix.x-pk.x,vy=ix.y-pk.y;const dd=vx*ux+vy*uy;vx-=dd*ux;vy-=dd*uy;let vl=Math.hypot(vx,vy);if(vl<0.5){vx=-uy;vy=ux;vl=1;}vx/=vl;vy/=vl;
+    const s=Math.max(2.5,Math.min(T.w*0.2,Math.max(0.85*hl,fl/3.2,shW*0.22)));
+    const up=clamp((hipY-w.y)/Math.max(8,hipY-shY),0,1.2),hang=fy>0.75&&w.y>shY+0.6*(hipY-shY)?1:0,reach=clamp(Math.hypot(w.x-s0.x,w.y-s0.y)/Math.max(10,1.4*shW),0,1);
+    const arm=clamp(Math.max(up,0.6*reach)-0.6*hang,0,1);
+    out.push({x:w.x+ux*0.75*s,y:w.y+uy*0.75*s,ux,uy,vx,vy,s,arm,pose:true,wx:w.x,wy:w.y,ex:e.x,ey:e.y,ref:{pose:true,cx:(w.x+ux*0.75*s)/T.w,cy:(w.y+uy*0.75*s)/T.h,size:s/T.w,L:null}});}
+  return out;}
 // FIX 3: pick the hand that holds the wand and stick with it; ignore every other hand
 function fuHands(){
   if(!WANT_HANDS())return void(FU.hand=null);
-  if(FU.hand&&NOW-FU.handAt>600){FU.hand=null;FU.handRef=null;}
-  if(!AI.hands.length||AI.t===FU.fed||NOW-AI.t>400)return;FU.fed=AI.t;
+  if(FU.hand&&NOW-FU.handAt>handLife(600)){FU.hand=null;FU.handRef=null;}
+  if(AI.t===FU.fed||NOW-AI.t>handLife(400))return;FU.fed=AI.t;
   const fr=AI.hands.map(hframe).filter(f=>f.s>=2.5&&f.s<=T.w*0.22);   // only hand-sized hands
-  if(!fr.length)return;
+  // v32: every arm from the body pose scores its hand; an arm whose hand the hand model missed becomes a hand of its own
+  const arms=poseArms();for(const a of arms){let m=null,md=1e9;for(const f of fr){const d=Math.hypot(f.x-a.x,f.y-a.y);if(d<md){md=d;m=f;}}
+    if(m&&md<Math.max(12,3*Math.max(m.s,a.s))){m.arm=Math.max(m.arm||0,a.arm);m.wx=a.wx;m.wy=a.wy;}else fr.push(a);}
+  FU.arms=arms;if(!fr.length)return;
   // v31 FIX 1: wand evidence for every hand: a gripping fist, and a stick coming out of it (kept over a few looks)
-  for(const f of fr){const st=stickFind(f),e0=0.45*handCurl(f.ref)+0.55*(st?Math.min(1,st.len/3)*st.fill:0);let m=null,md=T.w*0.15;
+  const hasPose=arms.length>0;
+  for(const f of fr){const st=stickFind(f),cu=f.ref.L?handCurl(f.ref):0.5,sk=st?Math.min(1,st.len/3)*st.fill:0;
+    const e0=hasPose?0.3*cu+0.45*sk+0.4*(f.arm||0):0.45*cu+0.55*sk;let m=null,md=T.w*0.15;
     for(const q of FU.hT){const d=Math.hypot(q.x-f.x,q.y-f.y);if(d<md){md=d;m=q;}}f.ev=m?m.e*0.6+e0*0.4:e0;f.ref.ev=f.ev;}
   FU.hT=fr.map(f=>({x:f.x,y:f.y,e:f.ev}));
   const tipRecent=FU.tipCam&&NOW-FU.tipAt<250,prev=FU.hand?fuHandNow():null;let best=null,bs=1e9;
@@ -751,14 +788,16 @@ function fuHands(){
       f.sc=f.ev+Math.min(0.15,sp/(20*f.s))+f.s*0.001;if(!top||f.sc>top.sc)top=f;}
     let cur=null;if(prev){let md=T.w*0.3;for(const f of fr){const d=Math.hypot(prev.x-f.x,prev.y-f.y);if(d<md){md=d;cur=f;}}}
     if(prev&&!cur)best=null;
-    else if(!cur&&top.sc<0.12)best=null;   // a still, open, empty hand is never taken for the wand hand
+    else if(!cur&&top.sc<0.2)best=null;   // a still, open, empty hand is never taken for the wand hand
     else if(cur&&top!==cur&&top.ev>cur.ev+0.15){if(++FU.swN>=2){best=top;FU.swN=0;}else best=cur;}
-    else{FU.swN=0;best=cur||top;}}
+    else{FU.swN=0;best=cur||top;}
+    // v32 FIX 1: a held hand that keeps looking empty (no fist, no stick, hanging down) is let go after about a second
+    if(best&&best===cur){if(cur.ev<0.2){if(!FU.lowAt)FU.lowAt=NOW;if(NOW-FU.lowAt>1000){FU.hand=null;FU.handRef=null;FU.lowAt=0;FU.stkNow=null;FU.pred=null;best=null;}}else FU.lowAt=0;}}
   FU.prevFr=fr;
   if(!best){if(!tipRecent&&!prev)FU.cand=null;return;}
   // a new hand (no tip to vouch for it) must show up twice in the same place before it steers
   if(!FU.hand&&!tipRecent){if(FU.cand&&Math.hypot(FU.cand.x-best.x,FU.cand.y-best.y)<T.w*0.12)FU.candN++;else{FU.cand=best;FU.candN=1;}if(FU.candN<2)return;}
-  const ft=AI.ft||AI.t,same=FU.hand&&Math.hypot(best.x-FU.hand.x,best.y-FU.hand.y)<Math.max(30,4*best.s);if(FU.hand&&!same)FU.switched=true;
+  const ft=AI.ft||AI.t,same=FU.hand&&Math.hypot(best.x-FU.hand.x,best.y-FU.hand.y)<Math.max(30,4*best.s);if(FU.hand&&(!same||!!FU.hand.pose!==!!best.pose))FU.switched=true;   // a new hand, or the same hand now seen by the other model: blend across
   if(same&&ft>FU.handFT&&ft-FU.handFT<400){const dt=ft-FU.handFT,vx=(best.x-FU.hand.x)/dt,vy=(best.y-FU.hand.y)/dt;FU.hv.x+=(vx-FU.hv.x)*0.6;FU.hv.y+=(vy-FU.hv.y)*0.6;}else FU.hv={x:0,y:0};
   FU.hand=best;FU.handRef=best.ref;FU.handAt=NOW;FU.handFT=ft;
 }
@@ -774,7 +813,7 @@ function fuStep(dt){
       if(len<12){const k=o.n<5?0.4:0.08;o.a+=(a-o.a)*k;o.b+=(b-o.b)*k;o.len=o.n?o.len+(len-o.len)*k:len;o.n++;
         if(o.n%60===20){S.grip={a:+o.a.toFixed(2),b:+o.b.toFixed(2),len:+o.len.toFixed(2)};saveT=1;}}}}
   // v31 FIX 2: the stick, measured on every new camera frame while the tip itself is not seen
-  if(T.total!==FU.stkF){FU.stkF=T.total;FU.stkNow=null;const h0=FU.hand&&NOW-FU.handAt<600?fuHandNow():null;
+  if(T.total!==FU.stkF){FU.stkF=T.total;FU.stkNow=null;const h0=FU.hand&&NOW-FU.handAt<handLife(600)?fuHandNow():null;
     // while the real tip shows, learn how far past the stick's visible end the tip sits (the tip ball is not part of the dark line)
     if(h0&&tip&&S.handHelp!==false&&(T.total&(T.dim?1:3))===0){const st=stickFind(h0);
       if(st&&T.dim&&Math.hypot(st.x-tip.x,st.y-tip.y)>2*h0.s){T.trk=null;tip=null;FU.tipAt=0;}   // dim room: a 'tip' away from the stick's end is something else
@@ -784,7 +823,7 @@ function fuStep(dt){
       if(st){const a=((st.x-h0.x)*h0.ux+(st.y-h0.y)*h0.uy)/h0.s,b=((st.x-h0.x)*h0.vx+(st.y-h0.y)*h0.vy)/h0.s,P=FU.stk,ok=P&&NOW-P.at<500&&Math.hypot(a-P.a,b-P.b)<1.6;
         FU.stk={a,b,at:NOW,n:ok?P.n+1:1,x:st.x,y:st.y,ex:st.ex,ey:st.ey,len:st.len};if(FU.stk.n>=2)FU.stkNow={x:st.x,y:st.y};
         const so=FU.soff;if(FU.stk.n>=3&&Math.hypot(a,b)<9){const k=so.n<10?0.3:0.05;so.a+=(a-so.a)*k;so.b+=(b-so.b)*k;so.n++;}}}}
-  const h=FU.hand&&NOW-FU.handAt<350?fuHandNow():null,sk=FU.off.n<5&&FU.stk&&FU.stk.n>=2&&NOW-FU.stk.at<700?FU.stk:null;   // a grip learned from the real tip beats an old stick angle
+  const h=FU.hand&&NOW-FU.handAt<handLife(350)?fuHandNow():null,sk=FU.off.n<5&&FU.stk&&FU.stk.n>=2&&NOW-FU.stk.at<700?FU.stk:null;   // a grip learned from the real tip beats an old stick angle
   FU.pred=FU.stkNow?FU.stkNow:h?(sk?{x:h.x+(sk.a*h.ux+sk.b*h.vx)*h.s,y:h.y+(sk.a*h.uy+sk.b*h.vy)*h.s}:fuTipFrom(h)):null;
   let tgt=null,src='';
   if(tip){tgt=tip;src='tip';}
@@ -1555,7 +1594,7 @@ const REC_STEPS=[
  ['Free play: play the game for a bit!',20]];
 const REC_AIM=[[0.5,0.55],[0.12,0.32],[0.88,0.32],[0.88,0.86],[0.12,0.86],[0.5,0.32],[0.5,0.86]];
 const REC_COLS=['t','frame','step','src(1 tip,2 hand,3 stick,0 none)','tipX','tipY','tipPx','predX','predY','handX','handY','handSize','hands','spots','bright%','thr','camFps','gameFps','res',
-  'curX','curY','handModelMs','handLatencyMs','boxCx','boxCy','boxHw','gripN','aimTarget','candidates[x,y,px,code]','dimMode','wandEvidence'];
+  'curX','curY','handModelMs','handLatencyMs','boxCx','boxCy','boxHw','gripN','aimTarget','candidates[x,y,px,code]','dimMode','wandEvidence','handKind(1 hand model,2 body pose)','poseArms[score]'];
 const REC_CODES={0:'accepted',1:'too big or no white core',2:'wrong shape (line/edge)',3:'not brighter than its surroundings',4:'on skin or a bright surface (kept as weak candidate)',
   5:'out of wand reach of the wand hand',6:'in the ignored (banned) spot',7:'tracked as the tip',8:'on skin or a bright surface (dropped)'};
 function recEv(k,v){if(!REC.on)return;REC.ev.push([Math.round(NOW-REC.t0),k,v==null?null:v]);if(k==='cast')REC.stepCasts[v]=(REC.stepCasts[v]||0)+1;}
@@ -1646,7 +1685,11 @@ function recDrawCam(x){
   {const hw=PB.hw/(S.reach/1.7),hh=hw*H/W;x.strokeStyle='rgba(0,230,255,.8)';x.setLineDash([8,6]);x.strokeRect((PB.cx-hw)*k,(PB.cy-hh)*k,hw*2*k,hh*2*k);x.setLineDash([]);}   // play box
   if(NOW-AI.t<600)for(const hd of AI.hands){const fr=hframe(hd),own=hd===FU.handRef,b=fr.s*1.5*k;x.strokeStyle=own?'#3f3':'rgba(200,200,200,.8)';x.strokeRect(fr.x*k-b,fr.y*k-b,b*2,b*2);
     if(own){x.fillStyle='#4fc3ff';for(const q of hd.L)x.fillRect(q.x*T.w*k-2,q.y*T.h*k-2,4,4);}}
-  for(const b of T.blobsDbg||[]){x.strokeStyle=b.out?'rgba(255,0,255,.5)':'#f0f';x.beginPath();x.arc(b.x*k,b.y*k,5,0,TAU);x.stroke();}   // bright spots considered
+  if(AI.crop){const c=AI.crop;x.strokeStyle='rgba(255,255,255,.4)';x.setLineDash([3,5]);x.strokeRect(c.x*640,c.y*480,c.w*640,c.h*480);x.setLineDash([]);}   // where the hand model looked (zoomed)
+  if(FU.arms&&AI.pose&&NOW-AI.pose.t<600)for(const a of FU.arms){x.strokeStyle='rgba(255,170,0,.9)';x.lineWidth=3;x.beginPath();x.moveTo(a.ex*k,a.ey*k);x.lineTo(a.wx*k,a.wy*k);x.stroke();
+    x.save();x.scale(S.mirror?-1:1,1);x.fillStyle='#fa0';x.font='bold 13px sans-serif';x.fillText(a.arm.toFixed(1),(S.mirror?-1:1)*(a.wx*k)+(S.mirror?-24:4),a.wy*k-6);x.restore();}   // arms from the body pose, with their wand score
+  if(FU.handRef&&FU.handRef.pose&&FU.hand){const b=FU.hand.s*1.5*k;x.strokeStyle='#3f3';x.lineWidth=2;x.setLineDash([6,4]);x.strokeRect(FU.hand.x*k-b,FU.hand.y*k-b,b*2,b*2);x.setLineDash([]);}   // wand hand known only from the pose
+  x.lineWidth=2;for(const b of T.blobsDbg||[]){x.strokeStyle=b.out?'rgba(255,0,255,.5)':'#f0f';x.beginPath();x.arc(b.x*k,b.y*k,5,0,TAU);x.stroke();}   // bright spots considered
   if(T.ban&&NOW<T.ban.until){x.strokeStyle='#f80';x.beginPath();x.moveTo(T.ban.x*k-8,T.ban.y*k-8);x.lineTo(T.ban.x*k+8,T.ban.y*k+8);x.stroke();}
   if(FU.pred){const p=FU.pred;x.strokeStyle='#ffd23d';x.lineWidth=3;x.beginPath();x.moveTo(p.x*k-9,p.y*k-9);x.lineTo(p.x*k+9,p.y*k+9);x.moveTo(p.x*k+9,p.y*k-9);x.lineTo(p.x*k-9,p.y*k+9);x.stroke();}
   if(FU.stk&&NOW-FU.stk.at<200){const q=FU.stk,L2=q.len*(FU.hand?FU.hand.s:8);x.strokeStyle=FU.stkNow?'#22d3ee':'rgba(34,211,238,.45)';x.lineWidth=3;x.beginPath();x.moveTo((q.x-q.ex*L2)*k,(q.y-q.ey*L2)*k);x.lineTo(q.x*k,q.y*k);x.stroke();}   // wand stick found
@@ -1686,7 +1729,7 @@ function recFrame(){
     const w=recCursor(),h=FU.hand&&NOW-FU.handAt<600?FU.hand:null,r1=v=>v==null?null:Math.round(v*10)/10,tipOn=T.res&&FU.src==='tip'&&NOW-FU.tipAt<150;
     REC.rows.push([Math.round(t),T.total|0,REC.step,FU.src==='tip'?1:FU.src==='hand'?2:FU.src==='stick'?3:0,tipOn?r1(T.res.x*T.w):null,tipOn?r1(T.res.y*T.h):null,tipOn?T.res.n:null,
       FU.pred?r1(FU.pred.x):null,FU.pred?r1(FU.pred.y):null,h?r1(h.x):null,h?r1(h.y):null,h?r1(h.s):null,NOW-AI.t<600?AI.hands.length:0,T.nBlobs|0,r1(T.bright*100),S.thr,T.fps|0,Math.round(1000/ema),DPR,
-      w?Math.round(w.x):null,w?Math.round(w.y):null,AI.ms|0,Math.round(AI.lat||0),r1(PB.cx),r1(PB.cy),r1(PB.hw),FU.off.n,REC.aim?REC.aim.i+1:null,newF&&T.cands?T.cands:null,T.dim?1:0,FU.handRef&&FU.handRef.ev!=null?Math.round(FU.handRef.ev*100)/100:null]);}
+      w?Math.round(w.x):null,w?Math.round(w.y):null,AI.ms|0,Math.round(AI.lat||0),r1(PB.cx),r1(PB.cy),r1(PB.hw),FU.off.n,REC.aim?REC.aim.i+1:null,newF&&T.cands?T.cands:null,T.dim?1:0,FU.handRef&&FU.handRef.ev!=null?Math.round(FU.handRef.ev*100)/100:null,FU.handRef?(FU.handRef.pose?2:1):0,FU.arms&&AI.pose&&NOW-AI.pose.t<600?FU.arms.map(a=>Math.round(a.arm*100)/100):null]);}
   if(NOW-REC.lastC>=66){REC.lastC=NOW;
     const x=REC.x;x.fillStyle='#000';x.fillRect(0,0,1280,496);recDrawCam(x);
     const gh=Math.min(480,640*H/W),gw=gh*W/H;x.drawImage(cv,640+(640-gw)/2,(480-gh)/2,gw,gh);recStrip(x,480,T.total);
