@@ -14,7 +14,7 @@ async function make(kind){
     :kind==='pose'?mod.PoseLandmarker.createFromOptions(fs,opts('pose_landmarker_lite.task',d,{numPoses:1,minPoseDetectionConfidence:0.4,minPosePresenceConfidence:0.4,minTrackingConfidence:0.4}))
     :mod.HandLandmarker.createFromOptions(fs,opts('hand_landmarker.task',d,{numHands:2,minHandDetectionConfidence:0.5,minHandPresenceConfidence:0.5,minTrackingConfidence:0.4}));
   // v33 FIX 1: the body pose runs on the processor, so the graphics chip is left for the game and the hand model
-  if(gpuOk&&kind!=='pose'){try{return {t:await build('GPU'),dev:'GPU'};}catch(e){}}
+  if(gpuOk){try{return {t:await build('GPU'),dev:'GPU'};}catch(e){}}
   return {t:await build('CPU'),dev:'CPU'};
 }
 self.onmessage=async e=>{
