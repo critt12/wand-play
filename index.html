@@ -160,7 +160,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v33';
+const VER='v34';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -176,8 +176,8 @@ const STORE='wanderfull-wandplay-v1';
 const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
 if(!S.mir27){S.mir27=1;S.mirror=true;}   // the camera faces the player: mirrored is always right; undo any old accidental flip
-// v33 FIX 16: the screen itself is the light beside the front camera: a white glowing edge makes the wand tip shine back (turn off: Screen light)
-if(!S.g33){S.g33=1;if(S.facing==='user')S.glow=true;}
+// v34: the screen glow is no longer switched on by itself (v33 did; it read as a stray white bar): it is off again until chosen in Screen light
+if(!S.g34){S.g34=1;if(S.g33)S.glow=false;}
 if((S.ver|0)<7){S.ver=7;S.thr=205;}if((S.ver|0)<9){S.ver=9;S.ai=false;S.thermal='corner';}
 function save(){try{localStorage.setItem(STORE,JSON.stringify(S))}catch(e){}}
 
@@ -496,7 +496,7 @@ function lightHint(){if(!T.on||!T.p99)return '';if(T.dim)return ' · Room looks 
 function camLive(){return T.on&&!!T.stream&&(!T.track||T.track.readyState==='live')&&NOW-(T.lastFrameAt||-1e9)<1500;}
 function camVis(){
   if(T.on&&T.track&&T.track.readyState==='ended'){camStop();if(S.useCam&&document.visibilityState==='visible')setTimeout(()=>{if(S.useCam&&!T.on)camStart();},800);}
-  const d=camLive()&&S.thermal!=='off'?'block':'none';if(silC.style.display!==d)silC.style.display=d;
+  const d=camLive()&&S.thermal!=='off'&&!S.test?'block':'none';if(silC.style.display!==d)silC.style.display=d;   // v34: test mode shows its own camera view: one view only
 }
 function camStatus(){
   if(!T.starting)return;const sec=(NOW-T.starting)/1000;
@@ -668,7 +668,7 @@ function handInfo(L){
 function aiStep(){
   const wantHands=WANT_HANDS();
   if(!wantHands&&AI.hands.length)AI.hands=[];
-  const wantSeg=S.thermal!=='off';
+  const wantSeg=S.thermal!=='off'&&!S.test;   // v34: no body outline while the test view is up (less load, one camera view)
   if(!wantSeg&&!wantHands)return;
   if(AI.st==='off'&&T.on&&T.total>10)aiInit();
   if(AI.busy&&NOW-AI.sent>2000)AI.busy=false;
@@ -956,7 +956,7 @@ function drawThumb(c2,mir){
   const c=c2.getContext('2d');if(!T.data){c.fillStyle='#111';c.fillRect(0,0,c2.width,c2.height);return;}
   if(!thumbImg)thumbImg=c.createImageData(T.w,T.h);const o=thumbImg.data,d=T.data;
   for(let i=0,j=0;i<NPX;i++,j+=4){if(T.bm[i]){o[j]=255;o[j+1]=40;o[j+2]=60;}else if(T.raw[i]){o[j]=60;o[j+1]=120;o[j+2]=255;}else{const y=(i/T.w)|0,x=i%T.w,k=((y>>1)*160+(x>>1)),q=TH[k]<0.15?0:TH[k]>0.6?1:(TH[k]-0.15)/0.45,v=72+q*183;o[j]=v;o[j+1]=v;o[j+2]=v;}o[j+3]=255;}
-  T.px2=T.px2||document.createElement('canvas');T.px2.width=T.w;T.px2.height=T.h;T.px2.getContext('2d').putImageData(thumbImg,0,0);
+  T.px2=T.px2||document.createElement('canvas');if(T.px2.width!==T.w||T.px2.height!==T.h){T.px2.width=T.w;T.px2.height=T.h;}T.px2.getContext('2d').putImageData(thumbImg,0,0);
   c.save();if(mir){c.translate(c2.width,0);c.scale(-1,1);}c.imageSmoothingEnabled=false;c.drawImage(T.px2,0,0,c2.width,c2.height);
   // wand hand (green box), other hands (grey, ignored), where the hand says the tip is (yellow)
   if(NOW-AI.t<500)for(const hd of AI.hands){const f=hframe(hd),own=hd===FU.handRef,k=c2.width/T.w,b=f.s*1.4*k;c.strokeStyle=own?'#3f3':'rgba(200,200,200,.6)';c.lineWidth=own?2:1;c.strokeRect(f.x*k-b,f.y*c2.height/T.h-b,b*2,b*2);}
@@ -1603,7 +1603,8 @@ function drawWands(){const list=[ARM()?armWand:camWand,...handWands,...touchWand
 /* ---------- test overlay ---------- */
 const tcv=document.createElement('canvas');tcv.width=160;tcv.height=120;
 let gestFlash=0;
-function drawTest(){if(!S.test||!camLive())return;const w=Math.min(W*0.32,320),h=w*0.75,x=W-SA.r-w-10,y=H-SA.b-h-10;drawThumb(tcv,S.mirror);ctx.globalAlpha=0.92;ctx.drawImage(tcv,x,y,w,h);ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
+function drawTest(){if(!S.test||!camLive())return;const w=Math.min(W*0.32,320),h=w*0.75,x=W-SA.r-w-10,y=H-SA.b-h-10;if(tcv.f!==T.total){tcv.f=T.total;drawThumb(tcv,S.mirror);}   // v34: redraw only on a new camera frame
+  ctx.globalAlpha=0.92;ctx.drawImage(tcv,x,y,w,h);ctx.globalAlpha=1;ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);
   ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(x,y-44,w,42);ctx.fillStyle='#fff';ctx.font='13px ui-monospace,Menlo,monospace';ctx.fillText(`cam ${T.fps|0} fps  bright ${(T.bright*100).toFixed(2)}%`,x+6,y-26);ctx.fillText(`following: ${FU.src==='tip'?'WAND TIP':FU.src==='stick'?'WAND STICK':FU.src==='hand'?'WAND HAND':'nothing'}${T.dim?' (dim room)':''}  grip ${FU.off.n>=5?'learned':'learning'}  move: ${lastGesture}`,x+6,y-9);
   if(gestFlash>0){ctx.globalAlpha=Math.min(1,gestFlash);ctx.fillStyle='#fff';ctx.font=`bold ${6*U|0}px sans-serif`;ctx.textAlign='center';ctx.fillText(lastGesture,W/2,SA.t+10*U);ctx.textAlign='start';ctx.globalAlpha=1;}}
 
@@ -2012,7 +2013,7 @@ function frameBody(){
     music();if(saveT){saveT=0;save();}
   }
   for(const w of allWands()){w.lx=w.x;w.ly=w.y;}
-  const p3=performance.now();scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U),bt=S.facing==='user'?b*2:b;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,bt);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
+  const p3=performance.now();scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U),bt=b;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,bt);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
   recPerf(p1-p0,p2-p1,p3-p2,performance.now()-p3-REC.recMs,dtms);
   if(gearT>=0){gearT+=dt;gear.style.setProperty('--p',Math.min(1,gearT/1.5));if(gearT>=1.5){gearT=-1;gear.style.setProperty('--p',0);openPanel();}}
 }
