@@ -26,14 +26,17 @@ canvas#c{position:fixed;inset:0;display:block}
 @media (prefers-reduced-motion:reduce){#go{animation:none}}
 #start p{margin:0 20px;color:#fff;text-align:center;max-width:560px;font-size:15px;text-shadow:0 1px 3px #000}
 #recBar{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);z-index:9;display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.65);color:#fff;font:bold 15px -apple-system,system-ui,sans-serif;padding:6px 8px 6px 12px;border-radius:22px}
-#recBar[hidden],#recOut[hidden]{display:none}
+#recBar[hidden],.rov[hidden],#recRow[hidden],#recRow [hidden],#recView[hidden]{display:none}
 #recBar .rdot{width:12px;height:12px;border-radius:50%;background:#ff2d55;animation:pulse 1s infinite}
 #recBar button{font:bold 15px -apple-system,system-ui,sans-serif;border:0;border-radius:16px;padding:6px 12px;background:#fff;color:#222}
-#recOut{position:fixed;inset:0;z-index:11;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
-#recOut .rbox{background:#fffdf7;color:#1d1b2e;border-radius:20px;max-width:640px;width:100%;padding:18px 20px;font:15px -apple-system,system-ui,sans-serif}
-#recOut h2{margin:0 0 8px}#recOut pre{white-space:pre-wrap;font:13px ui-monospace,Menlo,monospace;background:#f1efe6;border-radius:10px;padding:10px;max-height:50vh;overflow:auto}
-#recOut .row{display:flex;gap:10px;flex-wrap:wrap}#recOut button{font:bold 16px -apple-system,system-ui,sans-serif;padding:12px 16px;border-radius:14px;border:2px solid #ccc;background:#fff}
-#recOut .rnote{font-size:13px;color:#555;margin:10px 0 0}
+.rov{position:fixed;inset:0;z-index:11;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.rov .rbox{background:#fffdf7;color:#1d1b2e;border-radius:20px;max-width:760px;width:100%;max-height:94vh;overflow:auto;padding:18px 20px;font:15px -apple-system,system-ui,sans-serif}
+.rov h2{margin:0 0 8px}.rov pre{white-space:pre-wrap;font:13px ui-monospace,Menlo,monospace;background:#f1efe6;border-radius:10px;padding:10px;max-height:30vh;overflow:auto}
+.rov .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.rov button{font:bold 16px -apple-system,system-ui,sans-serif;padding:12px 16px;border-radius:14px;border:2px solid #ccc;background:#fff;color:#1d1b2e}
+.rov button:disabled{opacity:.45}.rov .rnote{font-size:13px;color:#555;margin:10px 0 0}
+.rov label{display:block;margin:8px 0}.rov input[type=text],.rov input[inputmode],.rov select{font:16px -apple-system,system-ui,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #bbb}
+.rov input[type=checkbox]{width:20px;height:20px;vertical-align:-4px;margin-right:8px}#rcN{width:100%;box-sizing:border-box}
+#recView{width:100%;height:46vh;border:1px solid #e4e0d2;border-radius:10px;margin-top:8px;background:#fff}
 #gear{position:fixed;z-index:6;top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 10px);width:52px;height:52px;border-radius:50%;border:0;padding:0;background:conic-gradient(rgba(255,255,255,.95) calc(var(--p,0)*1turn),rgba(255,255,255,.18) 0);display:grid;place-items:center}
 #gear span{width:42px;height:42px;border-radius:50%;background:rgba(30,30,60,.55);display:grid;place-items:center}
 #gear svg{width:24px;height:24px;opacity:.75}
@@ -75,7 +78,20 @@ canvas#c{position:fixed;inset:0;display:block}
 </div>
 <button id="gear" aria-label="Grown-up settings (hold)"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.9 2.1l-1.9-.3a7 7 0 00-.8-1.9l1.1-1.6-1.6-1.6-1.6 1.1a7 7 0 00-1.9-.8l-.3-1.9h-2.2l-.3 1.9a7 7 0 00-1.9.8L7.9 5.2 6.3 6.8l1.1 1.6a7 7 0 00-.8 1.9l-1.9.3v2.2l1.9.3c.2.7.4 1.3.8 1.9l-1.1 1.6 1.6 1.6 1.6-1.1c.6.4 1.2.6 1.9.8l.3 1.9h2.2l.3-1.9c.7-.2 1.3-.4 1.9-.8l1.6 1.1 1.6-1.6-1.1-1.6c.4-.6.6-1.2.8-1.9l1.9-.3z"/></svg></span></button>
 <div id="recBar" hidden><span class="rdot"></span>REC<button id="recStopB" type="button">■ Stop</button></div>
-<div id="recOut" hidden><div class="rbox"><h2>Wand test</h2><pre id="recMsg"></pre><div class="row"><button id="recSaveV" type="button">💾 Save video</button><button id="recSaveR" type="button">📄 Save report</button><button id="recClose" type="button">Close</button></div><p class="rnote">Grown-up testing only. Save both, then send them to Claude. The video stays on this iPad unless you share it.</p></div></div>
+<div id="recOut" class="rov" hidden><div class="rbox"><h2>Wand test</h2><pre id="recMsg"></pre><iframe id="recView" hidden title="Wand test report"></iframe>
+<div class="row"><button id="recSaveAll" type="button" disabled>💾 Save all</button><button id="recSaveR" type="button">📄 Report only</button><button id="recDel" type="button">🗑 Delete</button><button id="recClose" type="button">Close</button></div>
+<p class="rnote">Grown-up testing only. "Save all" makes one zip (or numbered parts up to 25 MB: send every part). The files stay on this iPad until you share them or tap Delete.</p></div></div>
+<div id="recPre" class="rov" hidden><div class="rbox"><h2 id="rcTitle">Wand test</h2>
+<p style="margin:0">This records the camera. <b>Grown-ups only:</b> make sure no child is in view.</p>
+<label>Grown-up check: <b id="rqQ"></b> <input id="rqA" inputmode="numeric" size="4" autocomplete="off"></label>
+<label><input type="checkbox" id="rc4">Only I (a grown-up) am in the camera view</label>
+<label><input type="checkbox" id="rc1">Room lights are set like normal play</label>
+<label><input type="checkbox" id="rc2">Low Power Mode is off</label>
+<label><input type="checkbox" id="rc3">Screen brightness is turned up</label>
+<label>Distance from the iPad: <select id="rcD"><option>about 1 m (3 ft)</option><option selected>about 2 m (6 ft)</option><option>about 3 m (10 ft)</option><option>more than 3 m</option></select></label>
+<label>Notes (lamps, sunlight, anything odd):<input id="rcN" type="text" autocomplete="off"></label>
+<div class="row"><button id="rcGo" type="button">⏺ Start recording</button><button id="rcCancel" type="button">Cancel</button></div><p class="rnote" id="rcMsg"></p>
+<p class="rnote">Starting a new test replaces the last saved one. The recorder switches itself off after 2027-01-31.</p></div></div>
 <div id="panel" hidden>
  <div class="card">
   <button class="big" id="resume">▶ Back to play</button>
@@ -87,7 +103,7 @@ canvas#c{position:fixed;inset:0;display:block}
   <canvas id="thumb" width="160" height="120"></canvas>
   <div class="stat" id="camStat">Camera off</div>
   <h3>Wand</h3>
-  <div class="row"><button id="recGuided" type="button">🎬 Guided wand test (2 min)</button><button id="recFree" type="button">⏺ Record play (up to 10 min)</button></div>
+  <div class="row" id="recRow"><button id="recGuided" type="button">🎬 Guided wand test (~2½ min)</button><button id="recFree" type="button">⏺ Record play (up to 5 min)</button><button id="recRecover" type="button" hidden>♻️ Last test: recover / save again</button><button id="recDelAll" type="button" hidden>🗑 Delete test data</button></div>
   <div class="seg" data-k="wandMode"><button data-v="tip">✨ Tip moves the magic</button><button data-v="arm">💪 Arm moves, flash casts</button></div>
   <div class="row">
    <button class="tg" data-k="irTip">🟣 Light-up tip</button>
@@ -144,7 +160,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v29b';
+const VER='v30';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -527,35 +543,35 @@ function camProcess(){
   T.bright=nb/NPX;
   silhouette(d);
   // blobs
-  const lab=T.lab,st=T.stack;lab.fill(0);let id=0;const blobs=[],soft=[];
+  const lab=T.lab,st=T.stack;lab.fill(0);let id=0;const blobs=[],soft=[],RC=REC.on?(T.cands=[]):null;
   for(let i=0;i<NPX;i++){if(!bm[i]||lab[i])continue;id++;let sp=0,n=0,sx=0,sy=0,x0=1e9,x1=-1,y0=1e9,y1=-1,pk=0,core=0;st[sp++]=i;lab[i]=id;
     while(sp){const k=st[--sp];const x=k%w,y=(k/w)|0;n++;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(lum[k]>pk)pk=lum[k];if(lum[k]>=coreT)core++;
       if(x>0&&bm[k-1]&&!lab[k-1]){lab[k-1]=id;st[sp++]=k-1;}if(x<w-1&&bm[k+1]&&!lab[k+1]){lab[k+1]=id;st[sp++]=k+1;}
       if(y>0&&bm[k-w]&&!lab[k-w]){lab[k-w]=id;st[sp++]=k-w;}if(y<h-1&&bm[k+w]&&!lab[k+w]){lab[k+w]=id;st[sp++]=k+w;}}
-    if(n>(ir?400:220)||!core)continue;   // a lit tip is small with a glare-white core; skin, shirts and lamps are big or dull
+    if(n>(ir?400:220)||!core){if(RC)recCand(RC,sx/n+0.5,sy/n+0.5,n,1);continue;}   // a lit tip is small with a glare-white core; skin, shirts and lamps are big or dull
     const bw=x1-x0+1,bh=y1-y0+1,asp=Math.max(bw,bh)/Math.min(bw,bh),fill=n/(bw*bh);
-    if(asp>8||(asp>2.5&&fill<0.25))continue;            // allow motion streaks, reject thin lines/edges
+    if(asp>8||(asp>2.5&&fill<0.25)){if(RC)recCand(RC,sx/n+0.5,sy/n+0.5,n,2);continue;}           // allow motion streaks, reject thin lines/edges
     {const m=4,ax0=Math.max(0,x0-m),ay0=Math.max(0,y0-m),ax1=Math.min(w,x1+1+m),ay1=Math.min(h,y1+1+m);
       const box=(a,b,c,e)=>{const ar=(c-a)*(e-b);return ar>0?(ii[e*W1+c]-ii[b*W1+c]-ii[e*W1+a]+ii[b*W1+a])/ar:0;};
       // real tip: darker on every side (top, bottom, left, right strips); edges of white clothes fail on one side
       const side=Math.max(box(ax0,ay0,ax1,y0),box(ax0,y1+1,ax1,ay1),box(ax0,y0,x0,y1+1),box(x1+1,y0,ax1,y1+1));
-      if(pk-side<55)continue;}
+      if(pk-side<55){if(RC)recCand(RC,sx/n+0.5,sy/n+0.5,n,3);continue;}}
     // what surrounds the spot: a real tip sits on the dark wand or room. A shine on a face or hand, or teeth, sits on skin.
     {let rr=0,rg=0,rb=0,rn=0;const m1=3,m2=7,X0=x0-m1,X1=x1+m1,Y0=y0-m1,Y1=y1+m1;
       for(let yy=Math.max(0,y0-m2);yy<=Math.min(h-1,y1+m2);yy+=2)for(let xx=Math.max(0,x0-m2);xx<=Math.min(w-1,x1+m2);xx+=2){if(xx>=X0&&xx<=X1&&yy>=Y0&&yy<=Y1)continue;const q=(yy*w+xx)*4;rr+=d[q];rg+=d[q+1];rb+=d[q+2];rn++;}
       if(rn){rr/=rn;rg/=rn;rb/=rn;const rl=(rr*77+rg*150+rb*29)/256;
         const skin=rr>=95&&rr>rg&&rg>=rb*0.85&&rr-rb>=22&&(rr-rb)/rr>=0.15&&rl>=80;
-        if(skin||rl>=165){if(n<=120&&core>=2)soft.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});continue;}}}
-    blobs.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});}
+        if(skin||rl>=165){if(n<=120&&core>=2)soft.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk,ci:RC?recCand(RC,sx/n+0.5,sy/n+0.5,n,4):-1});else if(RC)recCand(RC,sx/n+0.5,sy/n+0.5,n,8);continue;}}}
+    blobs.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk,ci:RC?recCand(RC,sx/n+0.5,sy/n+0.5,n,0):-1});}
   T.nBlobs=blobs.length;T.blobsDbg=blobs;
   // FIX 4: once the wand hand is known, a bright spot only counts within wand reach of that hand: faces, lamps and other people are ignored
   // (a spot near a different hand may still win, but only after it has shown up steadily: then that hand becomes the wand hand)
-  const G=fuGate();if(G){const ok=b=>{const d=Math.hypot(b.x-G.x,b.y-G.y);return d<G.r&&d>G.rmin;};for(const b of blobs)b.out=!ok(b);for(let k=soft.length-1;k>=0;k--)if(!ok(soft[k]))soft.splice(k,1);}
+  const G=fuGate();if(G){const ok=b=>{const d=Math.hypot(b.x-G.x,b.y-G.y);return d<G.r&&d>G.rmin;};for(const b of blobs){b.out=!ok(b);if(RC&&b.out&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!ok(soft[k]))soft.splice(k,1);}
   // tracker: alpha-beta with gated search; new tracks need 3 consistent frames
   let meas=null;const tk=T.trk;
   if(tk){const kf=Math.max(1,Math.min(10,(NOW-(tk.t||NOW-33))/33));tk.t=NOW;const px=tk.x+tk.vx*kf,py=tk.y+tk.vy*kf,sp=Math.hypot(tk.vx,tk.vy)*kf,gate=Math.min(160,24+1.5*sp)*Math.pow(1.5,tk.miss);let bd=1e9;
     const gate2=Math.min(gate,40);for(const b of blobs.concat(soft)){if(b.out)continue;const dd=Math.hypot(b.x-px,b.y-py);if(dd<(soft.includes(b)?gate2:gate)){const sc=dd-Math.min(b.n,30)*0.3;if(sc<bd){bd=sc;meas=b;}}}
-    if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12)meas=null;
+    if(meas&&T.ban&&NOW<T.ban.until&&Math.hypot(meas.x-T.ban.x,meas.y-T.ban.y)<12){if(RC&&meas.ci>=0)RC[meas.ci][3]=6;meas=null;}
     if(meas){T.tipPk=T.tipPk?T.tipPk*0.9+meas.pk*0.1:meas.pk;const rx=meas.x-px,ry=meas.y-py;tk.x=px+0.85*rx;tk.y=py+0.85*ry;tk.vx+=0.4*rx/kf;tk.vy+=0.4*ry/kf;tk.miss=0;tk.n=meas.n;}
     if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>8000)tk.h.shift();
       const handOK=FU.pred&&NOW-FU.handAt<1500&&Math.hypot(FU.pred.x-tk.x,FU.pred.y-tk.y)<Math.max(12,2.5*FU.hand.s);
@@ -565,14 +581,15 @@ function camProcess(){
   if(!T.trk&&T.bgN>5){// acquisition: prefer small round blobs; must persist (moving or not) for 3 frames
     const acq=T.acq,next=[];
     for(const b of blobs){let prev=null,pd=40;for(const a of acq){const dd=Math.hypot(a.x-b.x,a.y-b.y);if(dd<pd){pd=dd;prev=a;}}
-      next.push({x:b.x,y:b.y,n:b.n,out:b.out,c:prev?prev.c+1:1,vx:prev?b.x-prev.x:0,vy:prev?b.y-prev.y:0});}
+      next.push({x:b.x,y:b.y,n:b.n,out:b.out,ci:b.ci,c:prev?prev.c+1:1,vx:prev?b.x-prev.x:0,vy:prev?b.y-prev.y:0});}
     T.acq=next.slice(0,40);let best=null,bs=-1e9;
     const hp=aiHandPrior();
     const PR=FU.pred&&NOW-FU.handAt<400?FU.pred:null,PRr=PR?Math.max(18,3*FU.hand.s):0;
     for(const a of T.acq){const hn=hp?hp(a.x/w,a.y/h):0;if(hn<0||a.n<2)continue;const nearP=PR&&Math.hypot(a.x-PR.x,a.y-PR.y)<PRr;if(T.ban&&NOW<T.ban.until&&Math.hypot(a.x-T.ban.x,a.y-T.ban.y)<12&&Math.hypot(a.vx,a.vy)<2)continue;if(a.out&&(a.c<6||hn<=0))continue;if(a.c<(nearP?1:hn>0?2:3))continue;const sc=(a.n<=30?a.n:30-(a.n-30)*0.3)+Math.min(20,Math.hypot(a.vx,a.vy)*2)+hn*25+(nearP?40:0);if(sc>bs){bs=sc;best=a;}}
     if(best){T.trk={x:best.x,y:best.y,vx:best.vx,vy:best.vy,miss:0,n:best.n,t:NOW,born:NOW};meas=best;T.acq=[];}}
   if(meas&&T.trk){let fx=T.trk.x,fy=T.trk.y;const rf=tipRefine(v,meas.x,meas.y,thr);if(rf){fx=rf.x;fy=rf.y;}T.res={x:fx/w,y:fy/h,n:T.trk.n};T.fresh=true;}
-  T.frames++;T.total=(T.total||0)+1;
+  if(RC&&meas&&meas.ci>=0)RC[meas.ci][3]=7;
+  T.frames++;T.total=(T.total||0)+1;recClean(v);
 }
 // DDR-style view: grey background, white where the body differs from the learned empty room / moves
 function silhouette(d){
@@ -617,7 +634,7 @@ function aiInit(){
       if(m.loadFail){AI.loaded[m.loadFail]='fail';AI.err=m.loadFail+': '+m.err;return;}
       AI.busy=false;if(m.err)AI.err=m.err;
       if(m.mask){AI.mask=m.mask;AI.mw=m.mw;AI.mh=m.mh;AI.maskT=performance.now();AI.segMs=AI.segMs?AI.segMs*0.8+m.segMs*0.2:m.segMs;}
-      if(m.hands){AI.ms=AI.ms?AI.ms*0.8+m.handMs*0.2:m.handMs;AI.runs++;const sc=m.scores||[];AI.hands=m.hands.map((L,i)=>{const h=handInfo(L);h.score=sc[i]==null?1:sc[i];return h;}).filter(h=>h.score>=0.5);AI.t=performance.now();AI.ft=m.ts||AI.t;}};
+      if(m.hands){AI.ms=AI.ms?AI.ms*0.8+m.handMs*0.2:m.handMs;AI.runs++;const sc=m.scores||[];AI.hands=m.hands.map((L,i)=>{const h=handInfo(L);h.score=sc[i]==null?1:sc[i];return h;}).filter(h=>h.score>=0.5);AI.t=performance.now();AI.ft=m.ts||AI.t;if(m.ts){const l=AI.t-m.ts;AI.lat=AI.lat?AI.lat*0.8+l*0.2:l;}}};
     wk.postMessage({init:true,base});
   }catch(e){AI.st='fail';AI.err=(e&&e.message)||String(e);}
 }
@@ -1449,40 +1466,111 @@ $('go').addEventListener('click',()=>{audioInit();getWake();
 let gearT=-1;const gear=$('gear');
 gear.addEventListener('pointerdown',e=>{e.preventDefault();gearT=0;});
 ['pointerup','pointercancel','pointerleave'].forEach(n=>gear.addEventListener(n,()=>{gearT=-1;gear.style.setProperty('--p',0);}));
-/* ---------- TEST RECORDER (temporary). To remove: delete this block, the #recBar/#recOut elements, the two buttons
-   and their CSS, plus the recEv()/recFrame() calls. ---------- */
-const REC={on:false,guided:false,t0:0,rows:[],ev:[],step:-1,stepT:0,mr:null,chunks:[],c:null,x:null,lastF:0,mime:'',lastScene:null,out:null};
+/* ---------- TEST RECORDER (temporary, grown-up testing only). To remove: delete this block, the #recBar/#recOut/#recPre elements,
+   the #recRow buttons and the #recBar/.rov CSS, plus every call that starts with rec (recEv, recFrame, recClean, recCand, recPerf)
+   and the AI.lat line. It also switches itself off after REC_UNTIL and wipes its saved data. ---------- */
+const REC_UNTIL='2027-01-31';
+const recExpired=()=>new Date().toISOString().slice(0,10)>REC_UNTIL;
+const REC={on:false,guided:false,t0:0,rows:[],ev:[],step:-1,stepT:0,mrM:null,mrC:null,chM:[],chC:[],c:null,x:null,cc:null,cx:null,lastC:0,lastRow:0,lastCam:-1,camT:0,saveT:0,
+  part:0,savedR:0,savedE:0,mime:'',lastScene:null,out:null,aim:null,aimRes:[],stepCasts:{},perf:null,recMs:0,pend:0,doneOnce:false,recovered:false};
 const REC_STEPS=[
- ['Stand where the player usually stands. Hold the wand still, tip toward the iPad.',10],
- ['Big, slow circles.',12],
- ['Fast waves, side to side.',10],
- ['Reach to all four corners of the screen.',14],
+ // [what to do, longest seconds, the spell this step should cast, kind]
+ ['Stand where the player usually stands. Hold the wand still, tip toward the iPad.',10,null,'still'],
+ ['Big, slow circles.',12,'circle'],
+ ['Fast waves, side to side.',10,'wave'],
+ ['Touch each star with the wand tip and hold it there.',50,null,'aim'],
  ['Write a big letter A in the air, slowly.',12],
- ['Hide the wand tip behind your back... then bring it back.',10],
- ['Take two big steps back and wave.',12],
- ['Come close to the iPad and wave.',10],
- ['Switch the wand to the other hand and wave.',10],
+ ['Hide the wand tip behind your back... then bring it back.',10,null,'hide'],
+ ['Take two big steps back and wave.',12,'wave'],
+ ['Come close to the iPad and wave.',10,'wave'],
+ ['Switch the wand to the other hand and wave.',10,'wave'],
  ['Free play: play the game for a bit!',20]];
-const REC_COLS=['t','step','src(1 tip,2 hand,0 none)','tipX','tipY','tipPx','predX','predY','handX','handY','handSize','hands','spots','bright%','thr','camFps','gameFps','res','curX','curY','handModelMs','boxCx','boxCy','boxHw','gripN'];
-function recEv(k,v){if(REC.on)REC.ev.push([Math.round(NOW-REC.t0),k,v==null?null:v]);}
+const REC_AIM=[[0.5,0.55],[0.12,0.32],[0.88,0.32],[0.88,0.86],[0.12,0.86],[0.5,0.32],[0.5,0.86]];
+const REC_COLS=['t','frame','step','src(1 tip,2 hand,0 none)','tipX','tipY','tipPx','predX','predY','handX','handY','handSize','hands','spots','bright%','thr','camFps','gameFps','res',
+  'curX','curY','handModelMs','handLatencyMs','boxCx','boxCy','boxHw','gripN','aimTarget','candidates[x,y,px,code]'];
+const REC_CODES={0:'accepted',1:'too big or no white core',2:'wrong shape (line/edge)',3:'not brighter than its surroundings',4:'on skin or a bright surface (kept as weak candidate)',
+  5:'out of wand reach of the wand hand',6:'in the ignored (banned) spot',7:'tracked as the tip',8:'on skin or a bright surface (dropped)'};
+function recEv(k,v){if(!REC.on)return;REC.ev.push([Math.round(NOW-REC.t0),k,v==null?null:v]);if(k==='cast')REC.stepCasts[v]=(REC.stepCasts[v]||0)+1;}
+function recCand(L,x,y,n,c){if(!L||L.length>=60)return -1;L.push([Math.round(x*10)/10,Math.round(y*10)/10,n,c]);return L.length-1;}
 function recMime(){if(!window.MediaRecorder||!MediaRecorder.isTypeSupported)return '';for(const m of ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return '';}
-function recStart(guided){
-  if(REC.on)return;if(!camLive()){showNote('Turn the camera on first (Camera button), then start the test.',6);return;}
+// saved test data lives in this iPad's browser storage (IndexedDB) so a crash or a closed tab does not lose the test
+const RDB={db:null,
+  open(){return this.db?Promise.resolve(this.db):new Promise((ok,no)=>{if(!window.indexedDB)return no(new Error('no storage'));const r=indexedDB.open('wandtest',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;ok(this.db);};r.onerror=()=>no(r.error);});},
+  op(mode,fn){return this.open().then(db=>new Promise((ok,no)=>{const tx=db.transaction('kv',mode),q=fn(tx.objectStore('kv'));tx.oncomplete=()=>ok(q&&q.result);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error);}));},
+  put(k,v){return this.op('readwrite',s=>s.put(v,k)).catch(()=>{});},
+  get(k){return this.op('readonly',s=>s.get(k)).catch(()=>undefined);},
+  clear(){return this.op('readwrite',s=>s.clear()).catch(()=>{});},
+  all(){return this.open().then(db=>new Promise((ok,no)=>{const tx=db.transaction('kv','readonly'),st=tx.objectStore('kv'),a=st.getAllKeys(),b=st.getAll();
+    tx.oncomplete=()=>{const o={};a.result.forEach((k,i)=>o[k]=b.result[i]);ok(o);};tx.onerror=()=>no(tx.error);}));}};
+const pad4=n=>String(n).padStart(4,'0');
+// ---- grown-up lock + checklist, then start
+let recGate=null;
+function recAsk(guided){
+  if(recExpired()){showNote('The test recorder has expired and is switched off.',6);return;}
+  if(!camLive()){showNote('Turn the camera on first (Camera button), then start the test.',6);return;}
+  const a=6+((Math.random()*4)|0),b=6+((Math.random()*4)|0);recGate={guided,ans:a*b};
+  $('rqQ').textContent=`${a} × ${b} = ?`;$('rqA').value='';$('rcMsg').textContent='';$('rcTitle').textContent=guided?'Guided wand test (about 2½ minutes)':'Record play (up to 5 minutes)';$('recPre').hidden=false;}
+$('rcGo').onclick=()=>{if(!recGate)return;
+  if(parseInt($('rqA').value,10)!==recGate.ans){$('rcMsg').textContent='That answer is not right. Grown-ups only, please.';return;}
+  if(!$('rc4').checked){$('rcMsg').textContent='Tick "Only I (a grown-up) am in the camera view" to start.';return;}
+  const chk={lightsAsUsual:$('rc1').checked,lowPowerOff:$('rc2').checked,brightnessUp:$('rc3').checked,onlyGrownUp:$('rc4').checked,distance:$('rcD').value,notes:$('rcN').value.slice(0,400)};
+  $('recPre').hidden=true;const g=recGate.guided;recGate=null;recStart(g,chk);};
+$('rcCancel').onclick=()=>{$('recPre').hidden=true;recGate=null;};
+function recStart(guided,chk){
+  if(REC.on||recExpired())return;if(!camLive()){showNote('Turn the camera on first (Camera button), then start the test.',6);return;}
   if(!window.MediaRecorder){showNote('This Safari cannot record video. Update the iPad, then try again.',8);return;}
-  const c=REC.c||(REC.c=document.createElement('canvas'));c.width=1280;c.height=480;REC.x=c.getContext('2d');
-  let st;try{st=c.captureStream(30);}catch(e){showNote('Video recording is not supported in this browser.',6);return;}
-  REC.mime=recMime();const o={videoBitsPerSecond:1500000};if(REC.mime)o.mimeType=REC.mime;
-  try{REC.mr=new MediaRecorder(st,o);}catch(e){try{REC.mr=new MediaRecorder(st);}catch(e2){showNote('Recording failed: '+e2.message,6);return;}}
-  REC.chunks=[];REC.mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data);};REC.mr.onstop=recDone;
-  REC.on=true;REC.guided=guided;REC.t0=NOW;REC.rows=[];REC.ev=[];REC.step=guided?0:-1;REC.stepT=NOW;REC.lastF=0;REC.lastScene=null;
+  const c=REC.c||(REC.c=document.createElement('canvas'));c.width=1280;c.height=496;REC.x=c.getContext('2d');
+  const cc=REC.cc||(REC.cc=document.createElement('canvas'));cc.width=640;cc.height=496;REC.cx=cc.getContext('2d');
+  REC.x.fillStyle='#000';REC.x.fillRect(0,0,1280,496);REC.cx.fillStyle='#000';REC.cx.fillRect(0,0,640,496);
+  REC.mime=recMime();
+  const mk=(cvs,fps,bps,store,key)=>{let st;try{st=cvs.captureStream(fps);}catch(e){return null;}const o={videoBitsPerSecond:bps};if(REC.mime)o.mimeType=REC.mime;let mr;
+    try{mr=new MediaRecorder(st,o);}catch(e){try{mr=new MediaRecorder(st);}catch(e2){return null;}}
+    let i=0;mr.ondataavailable=e=>{if(e.data&&e.data.size){store.push(e.data);RDB.put(key+pad4(i++),e.data);}};
+    mr.onstop=()=>{if(--REC.pend<=0)recDone();};return mr;};
+  REC.chM=[];REC.chC=[];
+  REC.mrM=mk(c,15,800000,REC.chM,'vm');if(!REC.mrM){showNote('Video recording is not supported in this browser.',6);return;}
+  REC.mrC=mk(cc,30,2000000,REC.chC,'vc');
+  REC.on=true;REC.guided=guided;REC.t0=NOW;REC.rows=[];REC.ev=[];REC.step=guided?0:-1;REC.stepT=NOW;REC.lastC=0;REC.lastRow=0;REC.lastCam=-1;REC.camT=0;REC.saveT=NOW;
+  REC.part=0;REC.savedR=0;REC.savedE=0;REC.lastScene=null;REC.aim=null;REC.aimRes=[];REC.stepCasts={};REC.doneOnce=false;REC.recovered=false;REC.out=null;
+  REC.perf={t:NOW,n:0,cam:0,ai:0,upd:0,draw:0,rec:0,max:0,long:0,frames:0};
   REC.meta={ver:VER,when:new Date().toISOString(),ua:navigator.userAgent,screen:[W,H,window.devicePixelRatio||1],video:[T.vw,T.vh],camera:T.capsTxt||'',
     settings:{wandMode:S.wandMode,irTip:S.irTip,handHelp:S.handHelp,mirror:S.mirror,reach:S.reach,thr:S.thr,autoThr:S.autoThr,player:S.player,facing:S.facing,torch:S.torch,thermal:S.thermal,glow:S.glow},
-    gripAtStart:{a:+FU.off.a.toFixed(2),b:+FU.off.b.toFixed(2),n:FU.off.n},guided,mime:REC.mime};
-  try{REC.mr.start(1000);}catch(e){REC.on=false;showNote('Recording failed: '+e.message,6);return;}
+    gripAtStart:{a:+FU.off.a.toFixed(2),b:+FU.off.b.toFixed(2),n:FU.off.n},guided,mime:REC.mime,checklist:chk||null,cleanVideo:!!REC.mrC,
+    videos:{screen:'1280x496 @15fps: left = camera as the player sees it (mirrored) with tracker overlays, right = the game; frame code strip under the camera',
+      clean:'640x496: camera NOT mirrored, exactly the tracker framing at 2x (tracker pixel x,y = video pixel 2x,2y); frame code strip at the bottom'},
+    frameStrip:'16 blocks across x=0..512 (32px each, white=1, lowest bit on the left) = camera frame number mod 65536, matching the "frame" column',
+    candidateCodes:REC_CODES};
+  RDB.clear();RDB.put('meta',{meta:REC.meta,done:false,aim:[]});
+  try{REC.mrM.start(1000);if(REC.mrC)REC.mrC.start(1000);}catch(e){REC.on=false;showNote('Recording failed: '+e.message,6);return;}
   $('recBar').hidden=false;closePanel();if(guided)goScene(0);recEv('start',guided?'guided':'free');
 }
-function recStop(){if(!REC.on)return;recEv('stop');REC.on=false;$('recBar').hidden=true;$('recMsg').textContent='Finishing the video…';$('recOut').hidden=false;try{REC.mr.stop();}catch(e){recDone();}}
-// what the camera saw, with what the tracker thought, side by side with the game
+function recStop(why){if(!REC.on)return;recEv('stop',why||'button');REC.on=false;REC.meta.endedBy=why||'button';$('recBar').hidden=true;recFlush();
+  $('recMsg').textContent='Finishing the videos…';$('recView').hidden=true;$('recSaveAll').disabled=true;$('recOut').hidden=false;
+  const ms=[REC.mrM,REC.mrC].filter(m=>m&&m.state!=='inactive');REC.pend=ms.length;for(const m of ms){try{m.stop();}catch(e){REC.pend--;}}
+  if(REC.pend<=0)recDone();setTimeout(()=>{if(!REC.doneOnce)recDone();},5000);}
+// save what is logged so far (every 5 s, and at the end)
+function recFlush(){const r=REC.rows.slice(REC.savedR),e=REC.ev.slice(REC.savedE);REC.savedR=REC.rows.length;REC.savedE=REC.ev.length;
+  if(r.length||e.length)RDB.put('r'+pad4(REC.part++),{rows:r,ev:e});RDB.put('meta',{meta:REC.meta,done:false,aim:REC.aimRes});}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&REC.on)recStop('app left / screen locked');});
+addEventListener('pagehide',()=>{if(REC.on)recFlush();});
+// frame number as black/white blocks (and text) so video frames line up exactly with the report rows
+function recStrip(x,oy,n){n&=65535;x.fillStyle='#000';x.fillRect(0,oy,640,16);x.fillStyle='#fff';for(let b=0;b<16;b++)if((n>>b)&1)x.fillRect(b*32,oy,32,16);
+  x.fillStyle='#ff0';x.font='bold 13px ui-monospace,Menlo,monospace';x.fillText('#'+n,520,oy+13);}
+// clean camera picture: called by the tracker for every camera frame it reads
+function recClean(v){if(!REC.on||!REC.mrC)return;const x=REC.cx,f=T.fit;x.fillStyle='#000';x.fillRect(0,0,640,480);try{x.drawImage(v,f.ox*2,f.oy*2,f.sw*2,f.sh*2);}catch(e){}recStrip(x,480,T.total);}
+function recPerf(cam,ai,upd,draw,dtms){if(!REC.on)return;const P=REC.perf;P.n++;P.cam+=cam;P.ai+=ai;P.upd+=upd;P.draw+=draw;P.rec+=REC.recMs;REC.recMs=0;if(dtms>P.max)P.max=dtms;if(dtms>50)P.long++;
+  if(NOW-P.t>=1000){const f=v=>+(v/P.n).toFixed(2);recEv('perf',{gameFps:Math.round(P.n*1000/(NOW-P.t)),camFps:Math.round(T.fps||0),camMs:f(P.cam),aiFuseMs:f(P.ai),updateMs:f(P.upd),drawMs:f(P.draw),recorderMs:f(P.rec),
+    slowestFrameMs:Math.round(P.max),framesOver50ms:P.long,handModelMs:Math.round(AI.ms||0),handLatencyMs:Math.round(AI.lat||0),res:DPR});
+    REC.perf={t:NOW,n:0,cam:0,ai:0,upd:0,draw:0,rec:0,max:0,long:0};}}
+function recCamInfo(){const s={};try{const g=T.track&&T.track.getSettings?T.track.getSettings():{};
+  for(const k of ['width','height','frameRate','facingMode','exposureMode','exposureTime','exposureCompensation','iso','whiteBalanceMode','colorTemperature','focusMode','focusDistance','zoom','torch','brightness','contrast','saturation'])
+    if(g[k]!=null)s[k]=typeof g[k]==='number'?+g[k].toFixed(3):g[k];}catch(e){}
+  const L=T.lum;if(L&&T.on){const hst=new Uint32Array(256);let n=0,sum=0;for(let i=0;i<L.length;i+=3){hst[L[i]]++;sum+=L[i];n++;}
+    const pc=p=>{let c=0,k=p*n;for(let i=0;i<256;i++){c+=hst[i];if(c>=k)return i;}return 255;};let hot=0;for(let i=245;i<256;i++)hot+=hst[i];
+    s.luma={mean:Math.round(sum/n),p10:pc(0.1),p50:pc(0.5),p90:pc(0.9),p99:pc(0.99),hotPct:+(100*hot/n).toFixed(2)};}
+  s.thr=S.thr;s.brightPct=+((T.bright||0)*100).toFixed(2);return s;}
+// tracker view drawn for the screen video (mirrored like the game)
 function recDrawCam(x){
   const f=T.fit,k=2;x.save();if(S.mirror){x.translate(640,0);x.scale(-1,1);}
   try{x.drawImage(T.v,f.ox*k,f.oy*k,f.sw*k,f.sh*k);}catch(e){}
@@ -1496,57 +1584,175 @@ function recDrawCam(x){
   if(T.res&&FU.src==='tip'&&NOW-FU.tipAt<150){x.strokeStyle='#ff2d55';x.lineWidth=3;x.beginPath();x.arc(T.res.x*T.w*k,T.res.y*T.h*k,12,0,TAU);x.stroke();}
   x.restore();
 }
+function recCursor(){const w=ARM()?armWand:camWand;return w.active?w:null;}
+function recNext(){REC.step++;REC.stepT=NOW;REC.stepCasts={};if(REC.step>=REC_STEPS.length){recStop('finished');return;}recEv('step',REC.step);sfx.chime(8,0.15);
+  if(REC_STEPS[REC.step][3]==='aim')REC.aim={i:0,t0:NOW,hold:null};else REC.aim=null;}
+// "touch the stars": time to reach each star, then how close and how steady over a 1 s hold
+function recAim(){const A=REC.aim;if(!A)return;const SM=Math.min(W,H),tg=REC_AIM[A.i],tx=tg[0]*W,ty=tg[1]*H,r=0.075*SM,c=recCursor(),d=c?Math.hypot(c.x-tx,c.y-ty):null;
+  const next=res=>{res.target=A.i+1;res.where=tg;REC.aimRes.push(res);recEv('aim',res);A.i++;A.t0=NOW;A.hold=null;if(A.i>=REC_AIM.length){recNext();return true;}sfx.chime(10,0.12);return false;};
+  if(!A.hold){if(d!=null&&d<r)A.hold={t:NOW,reach:Math.round(NOW-A.t0),d:[],p:[]};else if(NOW-A.t0>6000){if(next({reachMs:null,holdErrPct:null,holdJitterPx:null,heldPct:0}))return;}}
+  else{A.hold.d.push(d);if(c)A.hold.p.push([c.x,c.y]);if(NOW-A.hold.t>1000){const ds=A.hold.d.filter(v=>v!=null),p=A.hold.p;let j=0;for(let i=1;i<p.length;i++)j+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+    if(next({reachMs:A.hold.reach,holdErrPct:ds.length?+(100*ds.reduce((a,b)=>a+b,0)/ds.length/SM).toFixed(1):null,holdJitterPx:p.length>1?+(j/(p.length-1)).toFixed(1):null,heldPct:Math.round(100*ds.filter(v=>v<r*1.5).length/Math.max(1,A.hold.d.length))}))return;}}
+  if(NOW-REC.stepT>REC_STEPS[REC.step][1]*1000){while(REC.aim===A&&A.i<REC_AIM.length)if(next({reachMs:null,holdErrPct:null,holdJitterPx:null,heldPct:0,stepTimedOut:true}))return;return;}
+  // the star to touch (and a ring showing how close counts)
+  const pulse=1+0.08*Math.sin(NOW/150);ctx.save();ctx.strokeStyle=A.hold?'#3f3':'rgba(255,255,255,.85)';ctx.lineWidth=4;ctx.setLineDash([10,8]);ctx.beginPath();ctx.arc(tx,ty,r,0,TAU);ctx.stroke();ctx.setLineDash([]);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`${Math.round(r*1.1*pulse)}px sans-serif`;ctx.fillText('⭐',tx,ty);
+  if(A.hold){ctx.fillStyle='#3f3';ctx.fillRect(tx-r,ty+r+8,2*r*Math.min(1,(NOW-A.hold.t)/1000),8);}ctx.restore();}
 function recFrame(){
-  if(!REC.on)return;const t=NOW-REC.t0;
-  if(REC.guided){if(NOW-REC.stepT>REC_STEPS[REC.step][1]*1000){REC.step++;REC.stepT=NOW;if(REC.step>=REC_STEPS.length){recStop();return;}recEv('step',REC.step);sfx.chime(8,0.15);}
-    // the instruction, big, for the grown-up (it is in the video too)
-    const s=REC_STEPS[REC.step],left=1-(NOW-REC.stepT)/(s[1]*1000),bw=Math.min(W*0.9,760),bx=(W-bw)/2,by=SA.t+64;
+  if(!REC.on)return;const r0=performance.now(),t=NOW-REC.t0;
+  if(REC.guided){const s0=REC_STEPS[REC.step];if(s0[3]==='aim')recAim();else if(NOW-REC.stepT>s0[1]*1000)recNext();if(!REC.on)return;
+    // the instruction, big, for the grown-up (it is in the screen video too)
+    const s=REC_STEPS[REC.step],aim=s[3]==='aim',left=aim?1-(REC.aim?REC.aim.i:0)/REC_AIM.length:1-(NOW-REC.stepT)/(s[1]*1000),bw=Math.min(W*0.9,760),bx=(W-bw)/2,by=SA.t+64;
     ctx.fillStyle='rgba(20,16,50,.86)';ctx.fillRect(bx,by,bw,86);ctx.fillStyle='#ffd23d';ctx.fillRect(bx,by+80,bw*left,6);
-    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 15px -apple-system,system-ui,sans-serif';ctx.fillText(`Wand test · step ${REC.step+1} of ${REC_STEPS.length}`,W/2,by+24);
+    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 15px -apple-system,system-ui,sans-serif';
+    let sub=`Wand test · step ${REC.step+1} of ${REC_STEPS.length}`;if(aim&&REC.aim)sub+=` · star ${Math.min(REC.aim.i+1,REC_AIM.length)} of ${REC_AIM.length}`;
+    if(s[2])sub+=REC.stepCasts[s[2]]?`  ·  ✓ ${s[2]} seen`:`  ·  watching for a ${s[2]}…`;ctx.fillText(sub,W/2,by+24);
     ctx.font='bold 21px -apple-system,system-ui,sans-serif';ctx.fillText(s[0],W/2,by+58,bw-20);ctx.textAlign='start';}
-  else if(t>600000){recStop();return;}
+  else if(t>300000){recStop('5 minute limit');return;}
   if(scene!==REC.lastScene){REC.lastScene=scene;recEv('scene',scene===letters?'letters':SN.get(scene)||'other');}
-  if(NOW-REC.lastF<32)return;REC.lastF=NOW;
-  const w=ARM()?armWand:camWand,h=FU.hand&&NOW-FU.handAt<600?FU.hand:null,r1=v=>v==null?null:Math.round(v*10)/10,tipOn=T.res&&FU.src==='tip'&&NOW-FU.tipAt<150;
-  REC.rows.push([Math.round(t),REC.step,FU.src==='tip'?1:FU.src==='hand'?2:0,tipOn?r1(T.res.x*T.w):null,tipOn?r1(T.res.y*T.h):null,tipOn?T.res.n:null,
-    FU.pred?r1(FU.pred.x):null,FU.pred?r1(FU.pred.y):null,h?r1(h.x):null,h?r1(h.y):null,h?r1(h.s):null,NOW-AI.t<600?AI.hands.length:0,T.nBlobs|0,r1(T.bright*100),S.thr,T.fps|0,Math.round(1000/ema),DPR,
-    w.active?Math.round(w.x):null,w.active?Math.round(w.y):null,AI.ms|0,r1(PB.cx),r1(PB.cy),r1(PB.hw),FU.off.n]);
-  const x=REC.x;x.fillStyle='#000';x.fillRect(0,0,1280,480);recDrawCam(x);
-  const gh=Math.min(480,640*H/W),gw=gh*W/H;x.drawImage(cv,640+(640-gw)/2,(480-gh)/2,gw,gh);
-  x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,1280,24);x.fillStyle='#fff';x.font='15px ui-monospace,Menlo,monospace';
-  x.fillText(`${(t/1000).toFixed(1)}s ${REC.guided?'step '+(REC.step+1):'free'} | following ${FU.src==='tip'?'TIP':FU.src==='hand'?'HAND':'-'} | cam ${T.fps|0}fps game ${Math.round(1000/ema)}fps res ${DPR}x | thr ${S.thr} spots ${T.nBlobs|0} | hands ${NOW-AI.t<600?AI.hands.length:0} (${AI.ms|0}ms) | grip ${FU.off.n>=5?'learned':'learning'} | ${VER}`,8,17);
+  if(NOW-REC.camT>2000){REC.camT=NOW;recEv('cam',recCamInfo());}
+  if(NOW-REC.saveT>5000){REC.saveT=NOW;recFlush();}
+  // one row per camera frame (or every 100 ms when no new frame arrives)
+  if(T.total!==REC.lastCam||NOW-REC.lastRow>100){const newF=T.total!==REC.lastCam;REC.lastCam=T.total;REC.lastRow=NOW;
+    const w=recCursor(),h=FU.hand&&NOW-FU.handAt<600?FU.hand:null,r1=v=>v==null?null:Math.round(v*10)/10,tipOn=T.res&&FU.src==='tip'&&NOW-FU.tipAt<150;
+    REC.rows.push([Math.round(t),T.total|0,REC.step,FU.src==='tip'?1:FU.src==='hand'?2:0,tipOn?r1(T.res.x*T.w):null,tipOn?r1(T.res.y*T.h):null,tipOn?T.res.n:null,
+      FU.pred?r1(FU.pred.x):null,FU.pred?r1(FU.pred.y):null,h?r1(h.x):null,h?r1(h.y):null,h?r1(h.s):null,NOW-AI.t<600?AI.hands.length:0,T.nBlobs|0,r1(T.bright*100),S.thr,T.fps|0,Math.round(1000/ema),DPR,
+      w?Math.round(w.x):null,w?Math.round(w.y):null,AI.ms|0,Math.round(AI.lat||0),r1(PB.cx),r1(PB.cy),r1(PB.hw),FU.off.n,REC.aim?REC.aim.i+1:null,newF&&T.cands?T.cands:null]);}
+  if(NOW-REC.lastC>=66){REC.lastC=NOW;
+    const x=REC.x;x.fillStyle='#000';x.fillRect(0,0,1280,496);recDrawCam(x);
+    const gh=Math.min(480,640*H/W),gw=gh*W/H;x.drawImage(cv,640+(640-gw)/2,(480-gh)/2,gw,gh);recStrip(x,480,T.total);
+    x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,1280,24);x.fillStyle='#fff';x.font='15px ui-monospace,Menlo,monospace';
+    x.fillText(`${(t/1000).toFixed(1)}s #${T.total&65535} ${REC.guided?'step '+(REC.step+1):'free'} | following ${FU.src==='tip'?'TIP':FU.src==='hand'?'HAND':'-'} | cam ${T.fps|0}fps game ${Math.round(1000/ema)}fps res ${DPR}x | thr ${S.thr} spots ${T.nBlobs|0} | hands ${NOW-AI.t<600?AI.hands.length:0} (${AI.ms|0}ms, ${Math.round(AI.lat||0)}ms late) | grip ${FU.off.n>=5?'learned':'learning'} | ${VER}`,8,17);}
+  REC.recMs+=performance.now()-r0;
 }
+// ---- report
 function recReport(){
-  const rows=REC.rows,N=rows.length,steps=[],byStep={};
-  for(const r of rows){const k=r[1];(byStep[k]=byStep[k]||[]).push(r);}
-  const summ=rs=>{const n=rs.length||1;let tip=0,hand=0,none=0,drop=0,cf=0,gf=0,big=0,prev=null;const gaps=[];let gap=0;
-    for(const r of rs){if(r[2]===1)tip++;else if(r[2]===2)hand++;else none++;cf+=r[15];gf+=r[16];
-      if(prev&&prev[2]===1&&r[2]!==1){drop++;gap=r[0];}if(prev&&prev[2]!==1&&r[2]===1&&gap){gaps.push(r[0]-gap);gap=0;}
-      if(prev&&r[18]!=null&&prev[18]!=null&&Math.hypot(r[18]-prev[18],r[19]-prev[19])>Math.min(W,H)*0.15)big++;prev=r;}
-    gaps.sort((a,b)=>a-b);return {seconds:+(rs.length?(rs[rs.length-1][0]-rs[0][0])/1000:0).toFixed(1),tipPct:Math.round(100*tip/n),handPct:Math.round(100*hand/n),nonePct:Math.round(100*none/n),
-      tipLost:drop,lostMedianMs:gaps.length?gaps[gaps.length>>1]:null,cameraFps:Math.round(cf/n),gameFps:Math.round(gf/n),bigJumps:big};};
-  if(REC.guided)REC_STEPS.forEach((s,i)=>steps.push({step:i+1,task:s[0],...summ(byStep[i]||[])}));
-  const casts={};for(const e of REC.ev)if(e[1]==='cast')casts[e[2]]=(casts[e[2]]||0)+1;
-  return {meta:{...REC.meta,durationS:+((rows.length?rows[N-1][0]:0)/1000).toFixed(1),columns:REC_COLS,units:'positions in tip-finder pixels (320x240), cursor in screen points'},
-    overall:{...summ(rows),casts,resolutionChanges:REC.ev.filter(e=>e[1]==='res').length,ignoredSpots:REC.ev.filter(e=>e[1]==='ban').length,gripAtEnd:{a:+FU.off.a.toFixed(2),b:+FU.off.b.toFixed(2),n:FU.off.n}},
-    steps,events:REC.ev,rows};
+  const rows=REC.rows,N=rows.length,meta=REC.meta,SM=Math.min(meta.screen[0],meta.screen[1]),byStep={};
+  for(const r of rows)(byStep[r[2]]=byStep[r[2]]||[]).push(r);
+  const summ=rs=>{const n=rs.length||1;let tip=0,hand=0,none=0,drop=0,cf=0,gf=0,big=0,prev=null,gap=0;const gaps=[],mv=[];
+    for(const r of rs){if(r[3]===1)tip++;else if(r[3]===2)hand++;else none++;cf+=r[16];gf+=r[17];
+      if(prev&&prev[3]===1&&r[3]!==1){drop++;gap=r[0];}if(prev&&prev[3]!==1&&r[3]===1&&gap){gaps.push(r[0]-gap);gap=0;}
+      if(prev&&r[19]!=null&&prev[19]!=null){const d=Math.hypot(r[19]-prev[19],r[20]-prev[20]);mv.push(d);if(d>SM*0.15)big++;}prev=r;}
+    gaps.sort((a,b)=>a-b);mv.sort((a,b)=>a-b);const q=rs.slice(Math.floor(rs.length*0.75));
+    return {seconds:+(rs.length?(rs[rs.length-1][0]-rs[0][0])/1000:0).toFixed(1),tipPct:Math.round(100*tip/n),handPct:Math.round(100*hand/n),nonePct:Math.round(100*none/n),
+      tipLost:drop,lostMedianMs:gaps.length?gaps[gaps.length>>1]:null,cameraFps:Math.round(cf/n),gameFps:Math.round(gf/n),bigJumps:big,
+      cursorMoveMedianPx:mv.length?+mv[mv.length>>1].toFixed(1):null,endTipPct:Math.round(100*q.filter(r=>r[3]===1).length/(q.length||1))};};
+  // spells cast per step
+  const castsBy={},casts={};let st=REC.guided||meta.guided?0:-1;
+  for(const e of REC.ev){if(e[1]==='step')st=e[2];if(e[1]==='cast'){casts[e[2]]=(casts[e[2]]||0)+1;const c=castsBy[st]=castsBy[st]||{};c[e[2]]=(c[e[2]]||0)+1;}}
+  const down=g=>g==='good'?'ok':'poor',pts={good:2,ok:1,poor:0};
+  const aim=REC.aimRes||[],reached=aim.filter(a=>a.reachMs!=null);
+  const steps=[];
+  if(meta.guided)REC_STEPS.forEach((s,i)=>{const sm=summ(byStep[i]||[]),cs=castsBy[i]||{},kind=s[3]||'move';let g,why=[];
+    if(!(byStep[i]||[]).length){steps.push({step:i+1,task:s[0],kind,grade:'not reached',...sm});return;}
+    if(kind==='aim'){const r=reached.length;g=r>=REC_AIM.length-1?'good':r>=REC_AIM.length-3?'ok':'poor';why.push(`${r}/${REC_AIM.length} stars reached`);}
+    else if(kind==='hide'){g=sm.endTipPct>=60?'good':sm.endTipPct+0.5*sm.handPct>=40?'ok':'poor';why.push(`tip back ${sm.endTipPct}% of the step's last quarter`);}
+    else{const sc=sm.tipPct+0.5*sm.handPct;g=sc>=85?'good':sc>=60?'ok':'poor';why.push(`followed ${Math.round(sc)}/100`);}
+    if(kind==='still'&&sm.cursorMoveMedianPx!=null&&sm.cursorMoveMedianPx>3){g=down(g);why.push(`cursor shakes ${sm.cursorMoveMedianPx}px/frame`);}
+    if(sm.bigJumps>2){g=down(g);why.push(`${sm.bigJumps} big jumps`);}
+    const spellOK=s[2]?(cs[s[2]]||0)>0:null;if(spellOK===false){g=down(g);why.push(`no ${s[2]} recognised`);}
+    steps.push({step:i+1,task:s[0],kind,expectedSpell:s[2]||null,spellsCast:cs,spellOK,grade:g,why:why.join('; '),...sm});});
+  const ov=summ(rows);let score;
+  if(steps.length){const gs=steps.filter(s=>pts[s.grade]!=null);score=gs.reduce((a,s)=>a+pts[s.grade],0)/Math.max(1,2*gs.length);}else score=(ov.tipPct+0.5*ov.handPct)/100;
+  const letter=score>=0.85?'A':score>=0.7?'B':score>=0.5?'C':'D';
+  const perf=REC.ev.filter(e=>e[1]==='perf').map(e=>e[2]),avg=k=>perf.length?+(perf.reduce((a,p)=>a+(p[k]||0),0)/perf.length).toFixed(2):null;
+  const cand={};for(const r of rows)if(r[28])for(const c of r[28])cand[REC_CODES[c[3]]]=(cand[REC_CODES[c[3]]]||0)+1;
+  return {meta:{...meta,durationS:+((N?rows[N-1][0]:0)/1000).toFixed(1),columns:REC_COLS,recoveredAfterCrash:REC.recovered,
+      units:'positions in tip-finder pixels (320x240; clean video pixels are 2x), cursor in screen points'},
+    overall:{grade:letter,score:Math.round(score*100),...ov,casts,resolutionChanges:REC.ev.filter(e=>e[1]==='res').length,ignoredSpots:REC.ev.filter(e=>e[1]==='ban').length,
+      aimReached:`${reached.length}/${aim.length||REC_AIM.length}`,aimMedianReachMs:reached.length?reached.map(a=>a.reachMs).sort((a,b)=>a-b)[reached.length>>1]:null,
+      timing:{camMs:avg('camMs'),aiFuseMs:avg('aiFuseMs'),updateMs:avg('updateMs'),drawMs:avg('drawMs'),recorderMs:avg('recorderMs'),handLatencyMs:avg('handLatencyMs'),
+        framesOver50ms:perf.reduce((a,p)=>a+(p.framesOver50ms||0),0)},
+      candidateReasons:cand,gripAtEnd:REC.recovered?null:{a:+FU.off.a.toFixed(2),b:+FU.off.b.toFixed(2),n:FU.off.n}},
+    steps,aim,events:REC.ev,rows};
 }
-function recDone(){
-  const rep=recReport(),blob=new Blob(REC.chunks,{type:(REC.mime||'video/mp4').split(';')[0]}),stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),ext=/webm/.test(blob.type)?'webm':'mp4';
-  REC.out={blob,rep,vname:`wand-test-${stamp}.${ext}`,rname:`wand-test-${stamp}.json`};
-  const o=rep.overall,L=[`${rep.meta.guided?'Guided test':'Play recording'}: ${rep.meta.durationS}s, video ${(blob.size/1e6).toFixed(1)} MB`,
-    `Following the tip ${o.tipPct}% · the hand ${o.handPct}% · nothing ${o.nonePct}%`,`Tip lost ${o.tipLost} times${o.lostMedianMs?' (back after ~'+(o.lostMedianMs/1000).toFixed(1)+'s)':''} · big jumps ${o.bigJumps}`,
-    `Camera ${o.cameraFps} fps · game ${o.gameFps} fps · spells cast ${Object.values(o.casts).reduce((a,b)=>a+b,0)}`];
-  for(const s of rep.steps)L.push(`${s.step}. ${s.task.slice(0,34)}… tip ${s.tipPct}% hand ${s.handPct}% none ${s.nonePct}%`);
-  $('recMsg').textContent=L.join('\n');$('recOut').hidden=false;
+function recHTML(rep){
+  const esc=s=>String(s==null?'–':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),o=rep.overall,m=rep.meta,rows=rep.rows;
+  const D=Math.max(1000,m.durationS*1000),Wd=1000,X=t=>(t/D*Wd).toFixed(1),C={1:'#2f9e44',2:'#f08c00',0:'#e03131'};
+  let svg='',run=null;for(const r of rows){if(!run||run.s!==r[3]){if(run)svg+=`<rect x="${X(run.t)}" y="30" width="${Math.max(0.5,X(r[0])-X(run.t)).toFixed(1)}" height="34" fill="${C[run.s]}"/>`;run={s:r[3],t:r[0]};}}
+  if(run)svg+=`<rect x="${X(run.t)}" y="30" width="${Math.max(0.5,X(D)-X(run.t)).toFixed(1)}" height="34" fill="${C[run.s]}"/>`;
+  const pf=rep.events.filter(e=>e[1]==='perf'),line=(k,col)=>pf.length?`<polyline fill="none" stroke="${col}" stroke-width="2" points="${pf.map(e=>`${X(e[0])},${(160-Math.min(60,e[2][k]||0)*1.4).toFixed(1)}`).join(' ')}"/>`:'';
+  svg+=`<line x1="0" x2="${Wd}" y1="76" y2="76" stroke="#ddd"/><line x1="0" x2="${Wd}" y1="118" y2="118" stroke="#eee"/><text x="2" y="74" font-size="10" fill="#888">60 fps</text><text x="2" y="116" font-size="10" fill="#888">30</text>`+line('gameFps','#5c7cfa')+line('camFps','#ae3ec9');
+  for(const e of rep.events){if(e[1]==='step')svg+=`<line x1="${X(e[0])}" x2="${X(e[0])}" y1="22" y2="165" stroke="#333" stroke-dasharray="3 3"/><text x="${+X(e[0])+3}" y="20" font-size="11">${e[2]+1}</text>`;
+    if(e[1]==='cast')svg+=`<path d="M${X(e[0])} 66 l-4 7 h8z" fill="#222"><title>${esc(e[2])}</title></path>`;if(e[1]==='ban')svg+=`<text x="${X(e[0])}" y="28" font-size="10" fill="#e8590c">✕</text>`;}
+  if(m.guided)svg=`<text x="3" y="20" font-size="11">1</text>`+svg;
+  const gc={good:'#2f9e44',ok:'#f08c00',poor:'#e03131'},chip=g=>`<b style="color:#fff;background:${gc[g]||'#888'};border-radius:8px;padding:1px 8px">${esc(g)}</b>`;
+  const st=rep.steps.map(s=>`<tr><td>${s.step}</td><td>${esc(s.task)}</td><td>${s.tipPct}%</td><td>${s.handPct}%</td><td>${s.nonePct}%</td><td>${s.tipLost}</td><td>${s.lostMedianMs==null?'–':(s.lostMedianMs/1000).toFixed(1)+'s'}</td><td>${s.bigJumps}</td><td>${s.expectedSpell?(s.spellOK?'✓ ':'✗ ')+esc(s.expectedSpell):'–'}</td><td>${chip(s.grade)}</td><td class="w">${esc(s.why)}</td></tr>`).join('');
+  const am=rep.aim.map(a=>`<tr><td>${a.target}</td><td>${a.reachMs==null?'✗ not reached':(a.reachMs/1000).toFixed(1)+'s'}</td><td>${a.holdErrPct==null?'–':a.holdErrPct+'%'}</td><td>${esc(a.holdJitterPx)}</td><td>${a.heldPct}%</td></tr>`).join('');
+  const cam=rep.events.find(e=>e[1]==='cam'),ti=o.timing,ck=m.checklist||{};
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wand test report</title><style>
+body{font:14px -apple-system,system-ui,sans-serif;color:#1d1b2e;margin:16px;background:#fffdf7}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px}
+.big{font-size:44px;font-weight:800}.cards{display:flex;gap:12px;flex-wrap:wrap}.card{background:#f1efe6;border-radius:12px;padding:8px 12px;min-width:110px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #e4e0d2;padding:4px 6px;text-align:left;vertical-align:top}td.w{color:#555}
+svg{width:100%;height:auto;background:#fff;border:1px solid #e4e0d2;border-radius:8px}.lg span{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 12px;vertical-align:-1px}
+</style></head><body><h1>Wand test report · ${esc(m.guided?'guided test':'play recording')} · ${esc(m.ver)}</h1><div style="color:#666">${esc(m.when)} · ${m.durationS}s${m.recoveredAfterCrash?' · recovered after the app closed':''}${m.endedBy?' · ended: '+esc(m.endedBy):''}</div>
+<div class="cards" style="margin-top:10px"><div class="card"><div>Grade</div><div class="big">${o.grade}</div><div>${o.score}/100</div></div>
+<div class="card">Following the <b>tip</b> ${o.tipPct}%<br>the <b>hand</b> ${o.handPct}%<br><b>nothing</b> ${o.nonePct}%</div>
+<div class="card">Tip lost ${o.tipLost}×<br>back after ${o.lostMedianMs==null?'–':(o.lostMedianMs/1000).toFixed(1)+'s'}<br>big jumps ${o.bigJumps}</div>
+<div class="card">Game ${o.gameFps} fps<br>camera ${o.cameraFps} fps<br>hand model ${esc(ti.handLatencyMs)} ms late</div>
+<div class="card">Stars ${esc(o.aimReached)}<br>median reach ${o.aimMedianReachMs==null?'–':(o.aimMedianReachMs/1000).toFixed(1)+'s'}<br>spells ${Object.values(o.casts).reduce((a,b)=>a+b,0)}</div></div>
+<h2>Timeline</h2><svg viewBox="0 0 ${Wd} 170">${svg}</svg>
+<div class="lg"><span style="background:#2f9e44"></span>tip<span style="background:#f08c00"></span>hand<span style="background:#e03131"></span>nothing<span style="background:#5c7cfa"></span>game fps<span style="background:#ae3ec9"></span>camera fps &nbsp; ▲ spell cast &nbsp; ✕ spot ignored &nbsp; dashed = step</div>
+${st?`<h2>Steps</h2><table><tr><th>#</th><th>Task</th><th>Tip</th><th>Hand</th><th>None</th><th>Lost</th><th>Back</th><th>Jumps</th><th>Spell</th><th>Grade</th><th>Why</th></tr>${st}</table>`:''}
+${am?`<h2>Touch the stars</h2><table><tr><th>Star</th><th>Reached in</th><th>Hold error (of screen)</th><th>Shake px/frame</th><th>Held on</th></tr>${am}</table>`:''}
+<h2>Where the time goes (ms per frame)</h2><div>camera ${esc(ti.camMs)} · hands+fusion ${esc(ti.aiFuseMs)} · game ${esc(ti.updateMs)} · drawing ${esc(ti.drawMs)} · recorder ${esc(ti.recorderMs)} · frames over 50 ms: ${ti.framesOver50ms}</div>
+<h2>Bright spots the tracker looked at</h2><div>${Object.entries(o.candidateReasons).map(([k,v])=>esc(k)+': '+v).join(' · ')||'–'}</div>
+<h2>Set-up</h2><div>Distance ${esc(ck.distance)} · lights as usual ${ck.lightsAsUsual?'yes':'no'} · Low Power off ${ck.lowPowerOff?'yes':'no'} · brightness up ${ck.brightnessUp?'yes':'no'}${ck.notes?' · notes: '+esc(ck.notes):''}</div>
+<div>Camera ${esc(m.video&&m.video.join('×'))} ${cam?esc(JSON.stringify(cam[2])):''}</div><div style="color:#666">${esc(m.ua)}</div></body></html>`;
 }
-function recSave(blob,name){const file=new File([blob],name,{type:blob.type});
-  const dl=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);};
-  if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:name}).catch(e=>{if(e&&e.name!=='AbortError')dl();});else dl();}
-$('recGuided').onclick=()=>recStart(true);$('recFree').onclick=()=>recStart(false);$('recStopB').onclick=e=>{e.stopPropagation();recStop();};
-$('recSaveV').onclick=()=>{if(REC.out)recSave(REC.out.blob,REC.out.vname);};
-$('recSaveR').onclick=()=>{if(REC.out)recSave(new Blob([JSON.stringify(REC.out.rep)],{type:'application/json'}),REC.out.rname);};
-$('recClose').onclick=()=>{$('recOut').hidden=true;};
+// ---- zip (stored, no compression: the videos are already compressed), split into parts small enough to upload
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crcUp(c,u){c=(c^0xFFFFFFFF)>>>0;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+async function makeZip(files){
+  const enc=new TextEncoder(),now=new Date(),dt=((now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1))&0xFFFF,dd=(((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate())&0xFFFF;
+  const out=[],cen=[];let off=0;
+  for(const f of files){const nm=enc.encode(f.name),sz=f.blob.size;let crc=0;for(let p=0;p<sz;p+=4<<20)crc=crcUp(crc,new Uint8Array(await f.blob.slice(p,p+(4<<20)).arrayBuffer()));
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);
+    h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);out.push(h.buffer,nm,f.blob);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);
+    c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);cen.push(c.buffer,nm);off+=30+nm.length+sz;}
+  const cs=cen.reduce((a,b)=>a+b.byteLength,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...out,...cen,e.buffer],{type:'application/zip'});}
+const REC_PART=25*1000*1000;
+async function recDone(){
+  if(REC.doneOnce)return;REC.doneOnce=true;
+  const rep=recReport(),html=recHTML(rep),type=(REC.mime||'video/mp4').split(';')[0],ext=/webm/.test(type)?'webm':'mp4',stamp=(REC.meta.when||new Date().toISOString()).slice(0,16).replace(/[:T]/g,'-');
+  const vM=new Blob(REC.chM,{type}),vC=new Blob(REC.chC,{type}),json=new Blob([JSON.stringify(rep)],{type:'application/json'}),hb=new Blob([html],{type:'text/html'});
+  if(!REC.recovered)RDB.put('meta',{meta:REC.meta,done:true,aim:REC.aimRes});
+  const o=rep.overall,L=[`Grade ${o.grade} (${o.score}/100) · ${rep.meta.guided?'guided test':'play recording'} ${rep.meta.durationS}s${REC.recovered?' (recovered)':''}`,
+    `Following the tip ${o.tipPct}% · the hand ${o.handPct}% · nothing ${o.nonePct}% · stars ${o.aimReached}`,
+    `Videos ${(vM.size/1e6).toFixed(1)} MB + ${(vC.size/1e6).toFixed(1)} MB · report ${(json.size/1e6).toFixed(1)} MB`,'Making the files to save…'];
+  $('recMsg').textContent=L.join('\n');$('recView').srcdoc=html;$('recView').hidden=false;$('recOut').hidden=false;$('recSaveAll').disabled=true;
+  REC.out={rep,json,rname:`wand-test-${stamp}.json`,parts:[]};
+  try{const files=[{name:`wand-test-${stamp}/report.html`,blob:hb},{name:`wand-test-${stamp}/report.json`,blob:json},{name:`wand-test-${stamp}/screen-and-camera.${ext}`,blob:vM}];
+    if(vC.size)files.push({name:`wand-test-${stamp}/camera-clean.${ext}`,blob:vC});
+    const z=await makeZip(files),n=Math.ceil(z.size/REC_PART);
+    REC.out.parts=n<=1?[new File([z],`wand-test-${stamp}.zip`,{type:'application/zip'})]:Array.from({length:n},(_,i)=>new File([z.slice(i*REC_PART,(i+1)*REC_PART)],`wand-test-${stamp}.zip.${String(i+1).padStart(3,'0')}`,{type:'application/octet-stream'}));
+    L[3]=n<=1?`Ready: 1 file (${(z.size/1e6).toFixed(1)} MB).`:`Ready: ${n} files of up to 25 MB (send all ${n}).`;}
+  catch(e){L[3]='Could not make the zip: '+e.message+'. Use "Report only".';}
+  $('recMsg').textContent=L.join('\n');$('recSaveAll').textContent=`💾 Save all (${REC.out.parts.length} file${REC.out.parts.length===1?'':'s'})`;$('recSaveAll').disabled=!REC.out.parts.length;
+  recButtons();
+}
+function recDl(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);}
+function recShare(files){
+  const dl=()=>files.forEach((f,i)=>setTimeout(()=>recDl(f),i*800));
+  if(navigator.canShare&&navigator.canShare({files}))navigator.share({files,title:'Wand test'}).catch(e=>{if(e&&e.name!=='AbortError')dl();});else dl();}
+async function recRecover(){
+  $('recMsg').textContent='Loading the last test…';$('recView').hidden=true;$('recOut').hidden=false;
+  let all;try{all=await RDB.all();}catch(e){$('recMsg').textContent='Nothing saved.';return;}
+  if(!all.meta){$('recMsg').textContent='Nothing saved.';recButtons();return;}
+  const ks=Object.keys(all).sort();REC.meta=all.meta.meta;REC.aimRes=all.meta.aim||[];REC.rows=[];REC.ev=[];REC.chM=[];REC.chC=[];
+  for(const k of ks){if(k[0]==='r'&&k!=='r'){REC.rows.push(...all[k].rows);REC.ev.push(...all[k].ev);}else if(k.startsWith('vm'))REC.chM.push(all[k]);else if(k.startsWith('vc'))REC.chC.push(all[k]);}
+  REC.mime=REC.meta.mime;REC.guided=REC.meta.guided;REC.recovered=!all.meta.done;REC.doneOnce=false;closePanel();paused=true;recDone();}
+function recButtons(){if(recExpired())return;RDB.get('meta').then(m=>{$('recRecover').hidden=!m;$('recDelAll').hidden=!m;});}
+function recWipe(){RDB.clear().then(()=>{REC.out=null;REC.rows=[];REC.ev=[];REC.chM=[];REC.chC=[];$('recMsg').textContent='Test data deleted from this iPad.';$('recView').hidden=true;$('recSaveAll').disabled=true;recButtons();});}
+$('recGuided').onclick=()=>recAsk(true);$('recFree').onclick=()=>recAsk(false);$('recStopB').onclick=e=>{e.stopPropagation();recStop('button');};
+$('recRecover').onclick=()=>recRecover();$('recDelAll').onclick=()=>{if(confirm('Delete the saved wand test (videos and report) from this iPad?')){recWipe();showNote('Test data deleted.',3);}};
+$('recSaveAll').onclick=()=>{if(REC.out&&REC.out.parts.length)recShare(REC.out.parts);};
+$('recSaveR').onclick=()=>{if(REC.out)recShare([new File([REC.out.json],REC.out.rname,{type:'application/json'})]);};
+$('recDel').onclick=()=>{if(confirm('Delete this test (videos and report) from this iPad?'))recWipe();};
+$('recClose').onclick=()=>{$('recOut').hidden=true;$('recView').srcdoc='';if(paused&&$('panel').hidden)paused=false;};
+if(recExpired()){$('recRow').hidden=true;RDB.clear();}else recButtons();
 
 function openPanel(){paused=true;$('panel').hidden=false;syncPanel();}
 function closePanel(){$('panel').hidden=true;noteT=0;$('note').style.display='none';paused=false;lastAct=time;audioInit();}
@@ -1614,7 +1820,7 @@ function frameBody(){
     if(ema>22&&k<DPR_STEPS.length-1){slowT+=dt;if(slowT>1){DPR=DPR_STEPS[k+1];recEv('res',DPR);resize();slowT=0;fastT=0;ema=17;}}
     else if(ema<17.5&&k>0){fastT+=dt;slowT=0;if(fastT>8){DPR=DPR_STEPS[k-1];recEv('res',DPR);resize();fastT=0;}}else{slowT=0;fastT=0;}}
   // camera
-  try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();camVis();
+  const p0=performance.now();try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();camVis();const p1=performance.now();
   if(noteT&&NOW>noteT){noteT=0;$('note').style.display='none';}
   if(NOW-T.fpsT>1000){T.fps=T.frames*1000/(NOW-T.fpsT);T.frames=0;T.fpsT=NOW;}
   try{aiStep();fuHands();aiHands();}catch(e){AI.err=e.message;}
@@ -1622,6 +1828,7 @@ function frameBody(){
   if(camWand.active&&NOW-camWand.last>320)camWand.active=false;
   if(armWand.active&&NOW-armWand.last>320)armWand.active=false;
   try{autoThr(dt);}catch(e){AI.err=e.message;}
+  const p2=performance.now();
   if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}) · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='hand'?'following the wand hand (tip not seen: it needs a light right beside the camera)':'wand not seen. The tip only shows up with a light right beside the camera.'}`;$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
   if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
   if(!paused){
@@ -1639,12 +1846,13 @@ function frameBody(){
     music();if(saveT){saveT=0;save();}
   }
   for(const w of allWands()){w.lx=w.x;w.ly=w.y;}
-  scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,b);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
+  const p3=performance.now();scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,b);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
+  recPerf(p1-p0,p2-p1,p3-p2,performance.now()-p3-REC.recMs,dtms);
   if(gearT>=0){gearT+=dt;gear.style.setProperty('--p',Math.min(1,gearT/1.5));if(gearT>=1.5){gearT=-1;gear.style.setProperty('--p',0);openPanel();}}
 }
 addEventListener('resize',resize);
 resize();setScene(bubbles);frame();
-window.__wp={get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand};
+window.__wp={get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand,get REC(){return REC}};
 }
 </script>
 </body>
