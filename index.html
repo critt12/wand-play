@@ -25,6 +25,15 @@ canvas#c{position:fixed;inset:0;display:block}
 @keyframes pulse{50%{transform:scale(1.07)}}
 @media (prefers-reduced-motion:reduce){#go{animation:none}}
 #start p{margin:0 20px;color:#fff;text-align:center;max-width:560px;font-size:15px;text-shadow:0 1px 3px #000}
+#recBar{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);z-index:9;display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.65);color:#fff;font:bold 15px -apple-system,system-ui,sans-serif;padding:6px 8px 6px 12px;border-radius:22px}
+#recBar[hidden],#recOut[hidden]{display:none}
+#recBar .rdot{width:12px;height:12px;border-radius:50%;background:#ff2d55;animation:pulse 1s infinite}
+#recBar button{font:bold 15px -apple-system,system-ui,sans-serif;border:0;border-radius:16px;padding:6px 12px;background:#fff;color:#222}
+#recOut{position:fixed;inset:0;z-index:11;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+#recOut .rbox{background:#fffdf7;color:#1d1b2e;border-radius:20px;max-width:640px;width:100%;padding:18px 20px;font:15px -apple-system,system-ui,sans-serif}
+#recOut h2{margin:0 0 8px}#recOut pre{white-space:pre-wrap;font:13px ui-monospace,Menlo,monospace;background:#f1efe6;border-radius:10px;padding:10px;max-height:50vh;overflow:auto}
+#recOut .row{display:flex;gap:10px;flex-wrap:wrap}#recOut button{font:bold 16px -apple-system,system-ui,sans-serif;padding:12px 16px;border-radius:14px;border:2px solid #ccc;background:#fff}
+#recOut .rnote{font-size:13px;color:#555;margin:10px 0 0}
 #gear{position:fixed;z-index:6;top:calc(env(safe-area-inset-top) + 10px);right:calc(env(safe-area-inset-right) + 10px);width:52px;height:52px;border-radius:50%;border:0;padding:0;background:conic-gradient(rgba(255,255,255,.95) calc(var(--p,0)*1turn),rgba(255,255,255,.18) 0);display:grid;place-items:center}
 #gear span{width:42px;height:42px;border-radius:50%;background:rgba(30,30,60,.55);display:grid;place-items:center}
 #gear svg{width:24px;height:24px;opacity:.75}
@@ -65,6 +74,8 @@ canvas#c{position:fixed;inset:0;display:block}
   <p>Grown-ups: dim the lights, put a flashlight right beside the iPad's front camera pointing at the player, then tap the star. Hold the round button in the top corner for settings.</p>
 </div>
 <button id="gear" aria-label="Grown-up settings (hold)"><span><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.9 2.1l-1.9-.3a7 7 0 00-.8-1.9l1.1-1.6-1.6-1.6-1.6 1.1a7 7 0 00-1.9-.8l-.3-1.9h-2.2l-.3 1.9a7 7 0 00-1.9.8L7.9 5.2 6.3 6.8l1.1 1.6a7 7 0 00-.8 1.9l-1.9.3v2.2l1.9.3c.2.7.4 1.3.8 1.9l-1.1 1.6 1.6 1.6 1.6-1.1c.6.4 1.2.6 1.9.8l.3 1.9h2.2l.3-1.9c.7-.2 1.3-.4 1.9-.8l1.6 1.1 1.6-1.6-1.1-1.6c.4-.6.6-1.2.8-1.9l1.9-.3z"/></svg></span></button>
+<div id="recBar" hidden><span class="rdot"></span>REC<button id="recStopB" type="button">■ Stop</button></div>
+<div id="recOut" hidden><div class="rbox"><h2>Wand test</h2><pre id="recMsg"></pre><div class="row"><button id="recSaveV" type="button">💾 Save video</button><button id="recSaveR" type="button">📄 Save report</button><button id="recClose" type="button">Close</button></div><p class="rnote">Save both, then send them to Claude. The video stays on this iPad unless you share it.</p></div></div>
 <div id="panel" hidden>
  <div class="card">
   <button class="big" id="resume">▶ Back to play</button>
@@ -76,6 +87,7 @@ canvas#c{position:fixed;inset:0;display:block}
   <canvas id="thumb" width="160" height="120"></canvas>
   <div class="stat" id="camStat">Camera off</div>
   <h3>Wand</h3>
+  <div class="row"><button id="recGuided" type="button">🎬 Guided wand test (2 min)</button><button id="recFree" type="button">⏺ Record play (up to 10 min)</button></div>
   <div class="seg" data-k="wandMode"><button data-v="tip">✨ Tip moves the magic</button><button data-v="arm">💪 Arm moves, flash casts</button></div>
   <div class="row">
    <button class="tg" data-k="irTip">🟣 Light-up tip</button>
@@ -132,7 +144,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v28';
+const VER='v29';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -535,7 +547,7 @@ function camProcess(){
         const skin=rr>=95&&rr>rg&&rg>=rb*0.85&&rr-rb>=22&&(rr-rb)/rr>=0.15&&rl>=80;
         if(skin||rl>=165){if(n<=120&&core>=2)soft.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});continue;}}}
     blobs.push({x:sx/n+0.5,y:sy/n+0.5,n,asp,pk});}
-  T.nBlobs=blobs.length;
+  T.nBlobs=blobs.length;T.blobsDbg=blobs;
   // FIX 4: once the wand hand is known, a bright spot only counts within wand reach of that hand: faces, lamps and other people are ignored
   // (a spot near a different hand may still win, but only after it has shown up steadily: then that hand becomes the wand hand)
   const G=fuGate();if(G){const ok=b=>{const d=Math.hypot(b.x-G.x,b.y-G.y);return d<G.r&&d>G.rmin;};for(const b of blobs)b.out=!ok(b);for(let k=soft.length-1;k>=0;k--)if(!ok(soft[k]))soft.splice(k,1);}
@@ -548,7 +560,7 @@ function camProcess(){
     if(meas){(tk.h=tk.h||[]).push([NOW,tk.x,tk.y]);while(tk.h.length&&NOW-tk.h[0][0]>8000)tk.h.shift();
       const handOK=FU.pred&&NOW-FU.handAt<1500&&Math.hypot(FU.pred.x-tk.x,FU.pred.y-tk.y)<Math.max(12,2.5*FU.hand.s);
       if(handOK)tk.born=NOW;   // the hand holding the wand says this is the tip: keep it, however still
-      else if(NOW-(tk.born||(tk.born=NOW))>8000){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<3){T.ban={x:tk.x,y:tk.y,until:NOW+8000};T.trk=null;meas=null;}}}
+      else if(NOW-(tk.born||(tk.born=NOW))>8000){let mx=0;for(const q of tk.h)mx=Math.max(mx,Math.hypot(q[1]-tk.x,q[2]-tk.y));if(mx<3){T.ban={x:tk.x,y:tk.y,until:NOW+8000};recEv('ban');T.trk=null;meas=null;}}}
     else{tk.miss++;tk.vx*=0.7;tk.vy*=0.7;tk.x+=tk.vx;tk.y+=tk.vy;if(tk.miss>5)T.trk=null;}}
   if(!T.trk&&T.bgN>5){// acquisition: prefer small round blobs; must persist (moving or not) for 3 frames
     const acq=T.acq,next=[];
@@ -1437,6 +1449,105 @@ $('go').addEventListener('click',()=>{audioInit();getWake();
 let gearT=-1;const gear=$('gear');
 gear.addEventListener('pointerdown',e=>{e.preventDefault();gearT=0;});
 ['pointerup','pointercancel','pointerleave'].forEach(n=>gear.addEventListener(n,()=>{gearT=-1;gear.style.setProperty('--p',0);}));
+/* ---------- TEST RECORDER (temporary). To remove: delete this block, the #recBar/#recOut elements, the two buttons
+   and their CSS, plus the recEv()/recFrame() calls. ---------- */
+const REC={on:false,guided:false,t0:0,rows:[],ev:[],step:-1,stepT:0,mr:null,chunks:[],c:null,x:null,lastF:0,mime:'',lastScene:null,out:null};
+const REC_STEPS=[
+ ['Stand where he usually plays. Hold the wand still, tip toward the iPad.',10],
+ ['Big, slow circles.',12],
+ ['Fast waves, side to side.',10],
+ ['Reach to all four corners of the screen.',14],
+ ['Write a big letter A in the air, slowly.',12],
+ ['Hide the wand tip behind your back... then bring it back.',10],
+ ['Take two big steps back and wave.',12],
+ ['Come close to the iPad and wave.',10],
+ ['Switch the wand to the other hand and wave.',10],
+ ['Free play: pop anything you like!',20]];
+const REC_COLS=['t','step','src(1 tip,2 hand,0 none)','tipX','tipY','tipPx','predX','predY','handX','handY','handSize','hands','spots','bright%','thr','camFps','gameFps','res','curX','curY','handModelMs','boxCx','boxCy','boxHw','gripN'];
+function recEv(k,v){if(REC.on)REC.ev.push([Math.round(NOW-REC.t0),k,v==null?null:v]);}
+function recMime(){if(!window.MediaRecorder||!MediaRecorder.isTypeSupported)return '';for(const m of ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return '';}
+function recStart(guided){
+  if(REC.on)return;if(!camLive()){showNote('Turn the camera on first (Camera button), then start the test.',6);return;}
+  if(!window.MediaRecorder){showNote('This Safari cannot record video. Update the iPad, then try again.',8);return;}
+  const c=REC.c||(REC.c=document.createElement('canvas'));c.width=1280;c.height=480;REC.x=c.getContext('2d');
+  let st;try{st=c.captureStream(30);}catch(e){showNote('Video recording is not supported in this browser.',6);return;}
+  REC.mime=recMime();const o={videoBitsPerSecond:1500000};if(REC.mime)o.mimeType=REC.mime;
+  try{REC.mr=new MediaRecorder(st,o);}catch(e){try{REC.mr=new MediaRecorder(st);}catch(e2){showNote('Recording failed: '+e2.message,6);return;}}
+  REC.chunks=[];REC.mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data);};REC.mr.onstop=recDone;
+  REC.on=true;REC.guided=guided;REC.t0=NOW;REC.rows=[];REC.ev=[];REC.step=guided?0:-1;REC.stepT=NOW;REC.lastF=0;REC.lastScene=null;
+  REC.meta={ver:VER,when:new Date().toISOString(),ua:navigator.userAgent,screen:[W,H,window.devicePixelRatio||1],video:[T.vw,T.vh],camera:T.capsTxt||'',
+    settings:{wandMode:S.wandMode,irTip:S.irTip,handHelp:S.handHelp,mirror:S.mirror,reach:S.reach,thr:S.thr,autoThr:S.autoThr,player:S.player,facing:S.facing,torch:S.torch,thermal:S.thermal,glow:S.glow},
+    gripAtStart:{a:+FU.off.a.toFixed(2),b:+FU.off.b.toFixed(2),n:FU.off.n},guided,mime:REC.mime};
+  try{REC.mr.start(1000);}catch(e){REC.on=false;showNote('Recording failed: '+e.message,6);return;}
+  $('recBar').hidden=false;closePanel();if(guided)goScene(0);recEv('start',guided?'guided':'free');
+}
+function recStop(){if(!REC.on)return;recEv('stop');REC.on=false;$('recBar').hidden=true;$('recMsg').textContent='Finishing the video…';$('recOut').hidden=false;try{REC.mr.stop();}catch(e){recDone();}}
+// what the camera saw, with what the tracker thought, side by side with the game
+function recDrawCam(x){
+  const f=T.fit,k=2;x.save();if(S.mirror){x.translate(640,0);x.scale(-1,1);}
+  try{x.drawImage(T.v,f.ox*k,f.oy*k,f.sw*k,f.sh*k);}catch(e){}
+  x.lineWidth=2;
+  {const hw=PB.hw/(S.reach/1.7),hh=hw*H/W;x.strokeStyle='rgba(0,230,255,.8)';x.setLineDash([8,6]);x.strokeRect((PB.cx-hw)*k,(PB.cy-hh)*k,hw*2*k,hh*2*k);x.setLineDash([]);}   // play box
+  if(NOW-AI.t<600)for(const hd of AI.hands){const fr=hframe(hd),own=hd===FU.handRef,b=fr.s*1.5*k;x.strokeStyle=own?'#3f3':'rgba(200,200,200,.8)';x.strokeRect(fr.x*k-b,fr.y*k-b,b*2,b*2);
+    if(own){x.fillStyle='#4fc3ff';for(const q of hd.L)x.fillRect(q.x*T.w*k-2,q.y*T.h*k-2,4,4);}}
+  for(const b of T.blobsDbg||[]){x.strokeStyle=b.out?'rgba(255,0,255,.5)':'#f0f';x.beginPath();x.arc(b.x*k,b.y*k,5,0,TAU);x.stroke();}   // bright spots considered
+  if(T.ban&&NOW<T.ban.until){x.strokeStyle='#f80';x.beginPath();x.moveTo(T.ban.x*k-8,T.ban.y*k-8);x.lineTo(T.ban.x*k+8,T.ban.y*k+8);x.stroke();}
+  if(FU.pred){const p=FU.pred;x.strokeStyle='#ffd23d';x.lineWidth=3;x.beginPath();x.moveTo(p.x*k-9,p.y*k-9);x.lineTo(p.x*k+9,p.y*k+9);x.moveTo(p.x*k+9,p.y*k-9);x.lineTo(p.x*k-9,p.y*k+9);x.stroke();}
+  if(T.res&&FU.src==='tip'&&NOW-FU.tipAt<150){x.strokeStyle='#ff2d55';x.lineWidth=3;x.beginPath();x.arc(T.res.x*T.w*k,T.res.y*T.h*k,12,0,TAU);x.stroke();}
+  x.restore();
+}
+function recFrame(){
+  if(!REC.on)return;const t=NOW-REC.t0;
+  if(REC.guided){if(NOW-REC.stepT>REC_STEPS[REC.step][1]*1000){REC.step++;REC.stepT=NOW;if(REC.step>=REC_STEPS.length){recStop();return;}recEv('step',REC.step);sfx.chime(8,0.15);}
+    // the instruction, big, for the grown-up (it is in the video too)
+    const s=REC_STEPS[REC.step],left=1-(NOW-REC.stepT)/(s[1]*1000),bw=Math.min(W*0.9,760),bx=(W-bw)/2,by=SA.t+64;
+    ctx.fillStyle='rgba(20,16,50,.86)';ctx.fillRect(bx,by,bw,86);ctx.fillStyle='#ffd23d';ctx.fillRect(bx,by+80,bw*left,6);
+    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 15px -apple-system,system-ui,sans-serif';ctx.fillText(`Wand test · step ${REC.step+1} of ${REC_STEPS.length}`,W/2,by+24);
+    ctx.font='bold 21px -apple-system,system-ui,sans-serif';ctx.fillText(s[0],W/2,by+58,bw-20);ctx.textAlign='start';}
+  else if(t>600000){recStop();return;}
+  if(scene!==REC.lastScene){REC.lastScene=scene;recEv('scene',scene===letters?'letters':SN.get(scene)||'other');}
+  if(NOW-REC.lastF<32)return;REC.lastF=NOW;
+  const w=ARM()?armWand:camWand,h=FU.hand&&NOW-FU.handAt<600?FU.hand:null,r1=v=>v==null?null:Math.round(v*10)/10,tipOn=T.res&&FU.src==='tip'&&NOW-FU.tipAt<150;
+  REC.rows.push([Math.round(t),REC.step,FU.src==='tip'?1:FU.src==='hand'?2:0,tipOn?r1(T.res.x*T.w):null,tipOn?r1(T.res.y*T.h):null,tipOn?T.res.n:null,
+    FU.pred?r1(FU.pred.x):null,FU.pred?r1(FU.pred.y):null,h?r1(h.x):null,h?r1(h.y):null,h?r1(h.s):null,NOW-AI.t<600?AI.hands.length:0,T.nBlobs|0,r1(T.bright*100),S.thr,T.fps|0,Math.round(1000/ema),DPR,
+    w.active?Math.round(w.x):null,w.active?Math.round(w.y):null,AI.ms|0,r1(PB.cx),r1(PB.cy),r1(PB.hw),FU.off.n]);
+  const x=REC.x;x.fillStyle='#000';x.fillRect(0,0,1280,480);recDrawCam(x);
+  const gh=Math.min(480,640*H/W),gw=gh*W/H;x.drawImage(cv,640+(640-gw)/2,(480-gh)/2,gw,gh);
+  x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,0,1280,24);x.fillStyle='#fff';x.font='15px ui-monospace,Menlo,monospace';
+  x.fillText(`${(t/1000).toFixed(1)}s ${REC.guided?'step '+(REC.step+1):'free'} | following ${FU.src==='tip'?'TIP':FU.src==='hand'?'HAND':'-'} | cam ${T.fps|0}fps game ${Math.round(1000/ema)}fps res ${DPR}x | thr ${S.thr} spots ${T.nBlobs|0} | hands ${NOW-AI.t<600?AI.hands.length:0} (${AI.ms|0}ms) | grip ${FU.off.n>=5?'learned':'learning'} | ${VER}`,8,17);
+}
+function recReport(){
+  const rows=REC.rows,N=rows.length,steps=[],byStep={};
+  for(const r of rows){const k=r[1];(byStep[k]=byStep[k]||[]).push(r);}
+  const summ=rs=>{const n=rs.length||1;let tip=0,hand=0,none=0,drop=0,cf=0,gf=0,big=0,prev=null;const gaps=[];let gap=0;
+    for(const r of rs){if(r[2]===1)tip++;else if(r[2]===2)hand++;else none++;cf+=r[15];gf+=r[16];
+      if(prev&&prev[2]===1&&r[2]!==1){drop++;gap=r[0];}if(prev&&prev[2]!==1&&r[2]===1&&gap){gaps.push(r[0]-gap);gap=0;}
+      if(prev&&r[18]!=null&&prev[18]!=null&&Math.hypot(r[18]-prev[18],r[19]-prev[19])>Math.min(W,H)*0.15)big++;prev=r;}
+    gaps.sort((a,b)=>a-b);return {seconds:+(rs.length?(rs[rs.length-1][0]-rs[0][0])/1000:0).toFixed(1),tipPct:Math.round(100*tip/n),handPct:Math.round(100*hand/n),nonePct:Math.round(100*none/n),
+      tipLost:drop,lostMedianMs:gaps.length?gaps[gaps.length>>1]:null,cameraFps:Math.round(cf/n),gameFps:Math.round(gf/n),bigJumps:big};};
+  if(REC.guided)REC_STEPS.forEach((s,i)=>steps.push({step:i+1,task:s[0],...summ(byStep[i]||[])}));
+  const casts={};for(const e of REC.ev)if(e[1]==='cast')casts[e[2]]=(casts[e[2]]||0)+1;
+  return {meta:{...REC.meta,durationS:+((rows.length?rows[N-1][0]:0)/1000).toFixed(1),columns:REC_COLS,units:'positions in tip-finder pixels (320x240), cursor in screen points'},
+    overall:{...summ(rows),casts,resolutionChanges:REC.ev.filter(e=>e[1]==='res').length,ignoredSpots:REC.ev.filter(e=>e[1]==='ban').length,gripAtEnd:{a:+FU.off.a.toFixed(2),b:+FU.off.b.toFixed(2),n:FU.off.n}},
+    steps,events:REC.ev,rows};
+}
+function recDone(){
+  const rep=recReport(),blob=new Blob(REC.chunks,{type:(REC.mime||'video/mp4').split(';')[0]}),stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),ext=/webm/.test(blob.type)?'webm':'mp4';
+  REC.out={blob,rep,vname:`wand-test-${stamp}.${ext}`,rname:`wand-test-${stamp}.json`};
+  const o=rep.overall,L=[`${rep.meta.guided?'Guided test':'Play recording'}: ${rep.meta.durationS}s, video ${(blob.size/1e6).toFixed(1)} MB`,
+    `Following the tip ${o.tipPct}% · the hand ${o.handPct}% · nothing ${o.nonePct}%`,`Tip lost ${o.tipLost} times${o.lostMedianMs?' (back after ~'+(o.lostMedianMs/1000).toFixed(1)+'s)':''} · big jumps ${o.bigJumps}`,
+    `Camera ${o.cameraFps} fps · game ${o.gameFps} fps · spells cast ${Object.values(o.casts).reduce((a,b)=>a+b,0)}`];
+  for(const s of rep.steps)L.push(`${s.step}. ${s.task.slice(0,34)}… tip ${s.tipPct}% hand ${s.handPct}% none ${s.nonePct}%`);
+  $('recMsg').textContent=L.join('\n');$('recOut').hidden=false;
+}
+function recSave(blob,name){const file=new File([blob],name,{type:blob.type});
+  const dl=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);};
+  if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:name}).catch(e=>{if(e&&e.name!=='AbortError')dl();});else dl();}
+$('recGuided').onclick=()=>recStart(true);$('recFree').onclick=()=>recStart(false);$('recStopB').onclick=e=>{e.stopPropagation();recStop();};
+$('recSaveV').onclick=()=>{if(REC.out)recSave(REC.out.blob,REC.out.vname);};
+$('recSaveR').onclick=()=>{if(REC.out)recSave(new Blob([JSON.stringify(REC.out.rep)],{type:'application/json'}),REC.out.rname);};
+$('recClose').onclick=()=>{$('recOut').hidden=true;};
+
 function openPanel(){paused=true;$('panel').hidden=false;syncPanel();}
 function closePanel(){$('panel').hidden=true;noteT=0;$('note').style.display='none';paused=false;lastAct=time;audioInit();}
 $('resume').onclick=closePanel;
@@ -1481,7 +1592,7 @@ function syncPanel(){
   $('prog').textContent=`Stars collected: ${S.stars}. Friends made: ${S.friends}. Letters finished: ${S.lettersDone||0}. Next letter: ${LET[S.letter%26].c}.`;}
 function fmtT(s){s=Math.max(0,s|0);return `${(s/60)|0}:${String(s%60).padStart(2,'0')}`;}
 
-function fire(g,w){w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);
+function fire(g,w){recEv('cast',g.type);w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);
   if(scene!==letters&&scene!==goodnight&&NOW>spellCool){spellCool=NOW+8000;talkCool=Math.max(talkCool,NOW+3000);chatter(pick(LINES.spell));}}
 /* ---------- main loop ---------- */
 let sessionT=0,lastF=performance.now(),slowT=0,fastT=0,ema=16;
@@ -1500,8 +1611,8 @@ function frameBody(){
   NOW=performance.now();let dtms=NOW-lastF;lastF=NOW;const dt=Math.min(0.05,dtms/1000);
   // resolution follows speed: below ~45 fps drop a step (after 1 s), above ~57 fps for 8 s try a step up
   ema=ema*0.93+Math.min(dtms,100)*0.07;{const k=DPR_STEPS.indexOf(DPR);
-    if(ema>22&&k<DPR_STEPS.length-1){slowT+=dt;if(slowT>1){DPR=DPR_STEPS[k+1];resize();slowT=0;fastT=0;ema=17;}}
-    else if(ema<17.5&&k>0){fastT+=dt;slowT=0;if(fastT>8){DPR=DPR_STEPS[k-1];resize();fastT=0;}}else{slowT=0;fastT=0;}}
+    if(ema>22&&k<DPR_STEPS.length-1){slowT+=dt;if(slowT>1){DPR=DPR_STEPS[k+1];recEv('res',DPR);resize();slowT=0;fastT=0;ema=17;}}
+    else if(ema<17.5&&k>0){fastT+=dt;slowT=0;if(fastT>8){DPR=DPR_STEPS[k-1];recEv('res',DPR);resize();fastT=0;}}else{slowT=0;fastT=0;}}
   // camera
   try{camProcess();}catch(e){T.camErrN=(T.camErrN||0)+1;if(T.camErrN<3)showErr('camera',e);}camStatus();camVis();
   if(noteT&&NOW>noteT){noteT=0;$('note').style.display='none';}
@@ -1528,7 +1639,7 @@ function frameBody(){
     music();if(saveT){saveT=0;save();}
   }
   for(const w of allWands()){w.lx=w.x;w.ly=w.y;}
-  scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();if(S.glow&&T.on){const b=Math.max(18,4*U);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,b);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
+  scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,b);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
   if(gearT>=0){gearT+=dt;gear.style.setProperty('--p',Math.min(1,gearT/1.5));if(gearT>=1.5){gearT=-1;gear.style.setProperty('--p',0);openPanel();}}
 }
 addEventListener('resize',resize);
