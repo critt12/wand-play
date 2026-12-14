@@ -160,7 +160,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v36';
+const VER='v37';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -470,8 +470,35 @@ T.bans=[];T.lampEv=[];const banned=(x,y)=>(T.ban&&NOW<T.ban.until&&Math.hypot(x-
 const silC=$('sil'),silX=silC.getContext('2d'),silImg=silX.createImageData(160,120);T.lum=new Uint8Array(NPX);T.ii=new Uint32Array((T.w+1)*(T.h+1));T.trk=null;T.acq=[];
 let camGen=0;
 function camStage(m){T.stage=m;T.stageAt=performance.now();}
+/* ---------- v37: Xbox 360 Kinect through the PC helper (kinect/ folder) ----------
+   Open the game at http://localhost:8080/?kinect=1 (served by the helper). The Kinect's infrared picture becomes the
+   camera (the wand tip shines in the Kinect's own infrared light), and its body tracking stands in for the pose model. */
+const KIN=/[?&]kinect\b/.test(location.search);
+const KN={ws:null,cv:null,cx:null,img:null,fps:0,n:0,t0:0,body:false,bodyAt:0,err:'',frames:0};
+// Kinect body joints in the body-pose layout the game already uses (0 head, 11-22 arms and hands, 23-28 legs)
+const KJ={0:'Head',11:'ShoulderLeft',12:'ShoulderRight',13:'ElbowLeft',14:'ElbowRight',15:'WristLeft',16:'WristRight',17:'HandLeft',18:'HandRight',19:'HandLeft',20:'HandRight',21:'HandLeft',22:'HandRight',23:'HipLeft',24:'HipRight',25:'KneeLeft',26:'KneeRight',27:'AnkleLeft',28:'AnkleRight'};
+function kinBody(m){const now=performance.now();if(!m||!m.j){if(KN.body&&now-KN.bodyAt>300)KN.body=false;return;}
+  KN.body=true;KN.bodyAt=now;const L=[];
+  for(let i=0;i<33;i++){const k=KJ[i],q=k&&m.j[k];L.push(q?[q[0],q[1],q[3]===2?0.95:q[3]===1?0.5:0]:[0,0,0]);}
+  AI.pose={L,t:now};AI.hands=[];AI.t=AI.ft=now;AI.ms=33;AI.lat=0;}
+function kinStream(){
+  if(!KN.cv){const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,320,240);KN.cv=c;KN.cx=x;KN.img=x.createImageData(320,240);
+    const q=new URLSearchParams(location.search).get('kinect')||'',url=/^wss?:\/\//.test(q)?q:(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/kinect';
+    const open=()=>{let ws;try{ws=new WebSocket(url);}catch(e){KN.err='Kinect helper: '+e.message;return;}ws.binaryType='arraybuffer';KN.ws=ws;
+      ws.onopen=()=>{KN.err='';};
+      ws.onclose=()=>{KN.ws=null;KN.err='The Kinect helper is not running on the PC (start start-kinect.bat).';setTimeout(open,2000);};
+      ws.onmessage=e=>{if(typeof e.data==='string'){try{kinBody(JSON.parse(e.data));}catch(err){}return;}
+        const b=new Uint8Array(e.data);if(b[0]!==1||(b[1]|(b[2]<<8))!==320||(b[3]|(b[4]<<8))!==240||b.length<5+320*240)return;
+        const d=KN.img.data;for(let i=0,j=0;i<76800;i++,j+=4){const v=b[5+i];d[j]=v;d[j+1]=v;d[j+2]=v;d[j+3]=255;}
+        KN.cx.putImageData(KN.img,0,0);KN.n++;KN.frames++;const t=performance.now();if(t-KN.t0>=1000){KN.fps=KN.n*1000/(t-KN.t0);KN.n=0;KN.t0=t;}};};
+    open();}
+  const st=KN.cv.captureStream(30),tr=st.getVideoTracks()[0];
+  tr.getSettings=()=>({width:320,height:240,frameRate:30,facingMode:'user'});tr.getCapabilities=()=>({});return st;}
+function kinStat(){if(!KIN)return '';if(!KN.ws||KN.ws.readyState!==1)return ' · Kinect: '+(KN.err||'connecting to the helper…');
+  return ' · Kinect: '+Math.round(KN.fps)+' fps'+(KN.frames?'':' (no picture yet: is the Kinect plugged in and powered?)')+(KN.body?', body tracked ✓':', no body tracked: stand 1.2 to 3.5 m (4 to 11 ft) from the Kinect, whole body in view');}
 async function camStart(){
   camStop();const gen=++camGen;$('camBtn').style.display='none';
+  if(KIN){const st=kinStream();T.starting=performance.now();T.stuckSaid=0;camGo(st);return;}
   if(!window.isSecureContext){T.err='Camera needs a secure page. Open https://critt12.github.io/wand-play/ in Safari.';showNote(T.err,12);return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){T.err='No camera in this browser. Open the page in Safari itself (not inside another app).';showNote(T.err,12);return;}
   T.starting=performance.now();T.stuckSaid=0;camStage('asking for camera');
@@ -483,7 +510,8 @@ async function camStart(){
     T.err=n==='NotAllowedError'?'Camera blocked. Tap aA in the address bar, then Website Settings, then Camera: Allow. Then reload.':n==='NotReadableError'?'Camera busy. Close FaceTime or other camera apps, then reload.':'Camera error: '+n+'. Reload the page and try again.';
     T.on=false;showNote(T.err,30);$('camBtn').style.display='block';return;}}
   if(gen!==camGen){st.getTracks().forEach(t=>t.stop());return;}
-  camStage('camera allowed, starting picture');
+  camStage('camera allowed, starting picture');camGo(st);}
+function camGo(st){
   const v=T.v;v.muted=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.srcObject=st;T.stream=st;
   v.style.display='block';silC.style.display='none';silC.classList.toggle('full',S.thermal==='full');T.bgN=0;
   try{const tr=st.getVideoTracks()[0];T.track=tr;const c=tr.getCapabilities?tr.getCapabilities():{};T.caps=c;const se=tr.getSettings?tr.getSettings():{};T.capsTxt=`${se.width||'?'}x${se.height||'?'} @${se.frameRate?Math.round(se.frameRate):'?'}fps`+(c.torch?' · torch available':'');T.torchOn=false;}catch(e){}
@@ -494,7 +522,7 @@ async function camStart(){
 // live status while the camera starts
 // show the camera picture only while live frames are really arriving
 // v33 FIX 20: a plain-words hint about the light, from what the camera sees
-function lightHint(){if(!T.on||!T.p99)return '';if(T.bans&&T.bans.length)return ' · The camera sees '+(T.bans.length>1?T.bans.length+' lamps':'a lamp')+' (ignored now). Best: iPad at chest height, tilted so ceiling lights are out of the picture, and a light right beside the camera so the tip shines.';if(T.dim)return ' · Room looks dark: turn lights on, and best of all put a lamp or phone light right beside the iPad camera.';
+function lightHint(){if(KIN||!T.on||!T.p99)return '';if(T.bans&&T.bans.length)return ' · The camera sees '+(T.bans.length>1?T.bans.length+' lamps':'a lamp')+' (ignored now). Best: iPad at chest height, tilted so ceiling lights are out of the picture, and a light right beside the camera so the tip shines.';if(T.dim)return ' · Room looks dark: turn lights on, and best of all put a lamp or phone light right beside the iPad camera.';
   if(FU.src!=='tip'&&NOW-(FU.tipAt||0)>5000)return S.glow?' · Tip not shining: a lamp or phone light right beside the camera will make it glow.':' · Tip not shining: turn on Screen light, or put a light right beside the camera.';
   if((T.fps|0)>0&&T.fps<18)return ' · The camera is slow (low light makes it slower): more light helps.';return '';}
 function camLive(){return T.on&&!!T.stream&&(!T.track||T.track.readyState==='live')&&NOW-(T.lastFrameAt||-1e9)<1500;}
@@ -685,6 +713,7 @@ function handInfo(L){
   return {cx,cy,size,pt:idxOut?P(8):{x:cx,y:cy},L:L.map(q=>({x:q[0],y:q[1]}))};
 }
 function aiStep(){
+  if(KIN)return;   // v37: Kinect mode: body tracking comes from the Kinect, no camera models
   const wantHands=WANT_HANDS();
   if(!wantHands&&AI.hands.length)AI.hands=[];
   const wantSeg=S.thermal!=='off'&&!S.test;   // v34: no body outline while the test view is up (less load, one camera view)
@@ -2031,7 +2060,7 @@ function frameBody(){
   if(armWand.active&&NOW-armWand.last>320)armWand.active=false;
   try{autoThr(dt);}catch(e){AI.err=e.message;}
   const p2=performance.now();
-  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}, ${T.fps|0} fps) · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick ✓ (a light right beside the camera makes the tip glow for even better aim)':FU.src==='hand'?'following the wand hand (tip not seen: it needs a light right beside the camera)':'wand not seen. The tip only shows up with a light right beside the camera.'}`+lightHint();$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
+  if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=KIN?(`Kinect mode · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick':FU.src==='hand'?'following the wand hand from body tracking (tip not seen: point the tip toward the Kinect)':'wand not seen yet: point the tip toward the Kinect'}`+kinStat()):!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}, ${T.fps|0} fps) · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick ✓ (a light right beside the camera makes the tip glow for even better aim)':FU.src==='hand'?'following the wand hand (tip not seen: it needs a light right beside the camera)':'wand not seen. The tip only shows up with a light right beside the camera.'}`+lightHint();$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
   if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
   if(!paused){
     time+=dt;sessionT+=dt;
