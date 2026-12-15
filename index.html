@@ -111,6 +111,11 @@ canvas#c{position:fixed;inset:0;display:block}
    <button class="tg" data-k="ai">✋ Hands play</button>
    <button class="tg" data-k="glow">⬜ Screen light</button>
   </div>
+  <div class="row" id="kinRow" hidden>
+   <button class="tg" data-k="kbody">🕺 Body moves</button>
+   <button id="kinSwap" type="button">🔁 Switch wand player</button>
+   <button id="kinAim" type="button">🎯 Aim the Kinect</button>
+  </div>
   <h3>Game</h3>
   <div class="seg" data-k="mode"><button data-v="letters">🔤 Letters + play</button><button data-v="free">🎈 Free play</button></div>
   <div class="row" id="scenes"></div>
@@ -160,7 +165,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v37';
+const VER='v38';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -173,7 +178,7 @@ let time=0, NOW=performance.now(), started=false, paused=false;
 
 /* ---------- settings ---------- */
 const STORE='wanderfull-wandplay-v1';
-const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
+const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true,kbody:true},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
 if(!S.mir27){S.mir27=1;S.mirror=true;}   // the camera faces the player: mirrored is always right; undo any old accidental flip
 // v34: the screen glow is no longer switched on by itself (v33 did; it read as a stray white bar): it is off again until chosen in Screen light
@@ -487,15 +492,72 @@ function kinStream(){
     const open=()=>{let ws;try{ws=new WebSocket(url);}catch(e){KN.err='Kinect helper: '+e.message;return;}ws.binaryType='arraybuffer';KN.ws=ws;
       ws.onopen=()=>{KN.err='';};
       ws.onclose=()=>{KN.ws=null;KN.err='The Kinect helper is not running on the PC (start start-kinect.bat).';setTimeout(open,2000);};
-      ws.onmessage=e=>{if(typeof e.data==='string'){try{kinBody(JSON.parse(e.data));}catch(err){}return;}
-        const b=new Uint8Array(e.data);if(b[0]!==1||(b[1]|(b[2]<<8))!==320||(b[3]|(b[4]<<8))!==240||b.length<5+320*240)return;
+      ws.onmessage=e=>{if(typeof e.data==='string'){try{kinMsg(JSON.parse(e.data));}catch(err){}return;}
+        const b=new Uint8Array(e.data);
+        if(b[0]===2&&(b[1]|(b[2]<<8))===160&&(b[3]|(b[4]<<8))===120&&b.length>=5+19200){AI.mask=b.subarray(5);AI.mw=160;AI.mh=120;AI.maskT=performance.now();AI.segMs=33;return;}   // v38: who is a person, from the Kinect's depth
+        if(b[0]!==1||(b[1]|(b[2]<<8))!==320||(b[3]|(b[4]<<8))!==240||b.length<5+320*240)return;
         const d=KN.img.data;for(let i=0,j=0;i<76800;i++,j+=4){const v=b[5+i];d[j]=v;d[j+1]=v;d[j+2]=v;d[j+3]=255;}
         KN.cx.putImageData(KN.img,0,0);KN.n++;KN.frames++;const t=performance.now();if(t-KN.t0>=1000){KN.fps=KN.n*1000/(t-KN.t0);KN.n=0;KN.t0=t;}};};
     open();}
   const st=KN.cv.captureStream(30),tr=st.getVideoTracks()[0];
   tr.getSettings=()=>({width:320,height:240,frameRate:30,facingMode:'user'});tr.getCapabilities=()=>({});return st;}
 function kinStat(){if(!KIN)return '';if(!KN.ws||KN.ws.readyState!==1)return ' · Kinect: '+(KN.err||'connecting to the helper…');
-  return ' · Kinect: '+Math.round(KN.fps)+' fps'+(KN.frames?'':' (no picture yet: is the Kinect plugged in and powered?)')+(KN.body?', body tracked ✓':', no body tracked: stand 1.2 to 3.5 m (4 to 11 ft) from the Kinect, whole body in view');}
+  return ' · Kinect: '+Math.round(KN.fps)+' fps'+(KN.frames?'':' (no picture yet: is the Kinect plugged in and powered?)')+(KN.body?', player tracked ✓':', no player tracked')+kinHint();}
+/* ---------- v38: the rest of the Kinect system ----------
+   The helper also sends: who is a person (from depth: a clean body outline), a second player, how far away the player
+   stands, which picture edges cut them off, the motor's tilt and how much sunlight it sees. The game asks it to switch
+   the wand player or re-aim the motor. Body moves (jump, both arms up, squat) cast spells. */
+KN.send=c=>{try{if(KN.ws&&KN.ws.readyState===1)KN.ws.send(c);}catch(e){}};
+function kinMsg(m){const now=performance.now();KN.m=m;KN.mAt=now;KN.j=m.j||null;KN.j2=m.j2||null;if(m.mv||m.tilt!==KN.tilt0){KN.bm=null;KN.tilt0=m.tilt;}   // the motor moving shifts every joint: learn the standing levels again
+  kinBody(m);if(m.j)kinMoves(m.j,m.id,now);else KN.bm=null;kinWatch(m,now);}
+// plain-words advice from what the Kinect sees
+function kinHint(){const m=KN.m;if(!m||performance.now()-KN.mAt>1500)return '';const c=m.clip||'',o=[];
+  if(m.sun>0.02)o.push('strong sunlight or a hot bulb is in the Kinect\'s view: close the curtains or turn it away from the window (LED bulbs are fine)');
+  if(!m.j)o.push(m.n?'someone is there but not tracked yet: face the Kinect for a moment':'stand 1.2 to 3.5 m (4 to 11 ft) in front of the Kinect');
+  else{if(m.z<1.1||(c.includes('T')&&c.includes('B')))o.push('step back a little: the Kinect cannot see all of the player');else if(m.z>3.6)o.push('come a bit closer');
+    if(c.includes('L')||c.includes('R'))o.push('move toward the middle');if(m.aim)o.push('aiming the Kinect…');if(m.n>1)o.push(m.n+' people seen: following one (Switch wand player to change)');}
+  return o.length?' · '+o.join(' · '):'';}
+// a few notes on the screen for the grown-up, rarely
+function kinWatch(m,now){if(!started||paused)return;const W2=KN.w||(KN.w={close:0,none:0,said:{}});const say1=(k,txt,gap)=>{if(now-(W2.said[k]||-1e9)>gap){W2.said[k]=now;showNote(txt,6);}};
+  const close=m.j&&(m.z<1.1||((m.clip||'').includes('T')&&(m.clip||'').includes('B')));W2.close=close?(W2.close||now):0;W2.none=m.j?0:(W2.none||now);
+  if(W2.close&&now-W2.close>3000)say1('close','Kinect: step back a little, it cannot see all of the player.',30000);
+  if(W2.none&&now-W2.none>10000)say1('none','Kinect: nobody seen. Stand 1.2 to 3.5 m (4 to 11 ft) in front of it.',60000);
+  if(m.sun>0.02)say1('sun','Kinect: strong sunlight (or an old-style hot bulb) is in its view. Close the curtains for the best wand tracking.',120000);}
+// the wand tip can only be within wand reach of someone's hand: the Kinect knows how far away each hand is, so it knows how many
+// pixels that reach is. A bright spot anywhere else (a lamp, a window, a shiny picture frame) is never the tip.
+function kinGate(){if(!KIN||!KN.mAt||performance.now()-KN.mAt>500)return null;const Hs=[];
+  for(const j of [KN.j,KN.j2]){if(!j)continue;for(const k of ['HandLeft','HandRight','WristLeft','WristRight']){const q=j[k];if(q&&q[3]>0&&q[2]>0.4)Hs.push({x:q[0]*T.w,y:q[1]*T.h,r:Math.max(25,285*0.6/q[2])});}}
+  if(!Hs.length)return null;return (x,y)=>Hs.some(h=>Math.hypot(x-h.x,y-h.y)<h.r);}
+// body moves, measured in metres: jump (hips and both feet go up), both hands above the head, squat (hips drop toward the feet)
+function kinMoves(j,id,now){if(S.kbody===false)return;const g=k=>j[k]&&j[k][3]>0?j[k]:null,hip=g('HipCenter'),head=g('Head');if(!hip||!head)return;
+  const aL=g('AnkleLeft'),aR=g('AnkleRight'),hL=g('HandLeft'),hR=g('HandRight'),ank=aL&&aR?Math.min(aL[5],aR[5]):null,leg=ank!=null?hip[5]-ank:null;
+  let B=KN.bm;if(!B||B.id!==id){B=KN.bm={id,n:0,hipY:hip[5],floor:ank,leg:leg||0.5,up:0,sq:0,jumpAt:0,upAt:0,sqAt:0,last:now,lastY:hip[5]};}
+  const dt=Math.max(1,now-B.last),vy=(hip[5]-B.lastY)/dt*1000;B.last=now;B.lastY=hip[5];B.n++;
+  const rise=hip[5]-B.hipY,feet=ank!=null&&B.floor!=null?ank-B.floor:null;
+  const jump=rise>0.08&&(feet==null||feet>0.05),up=hL&&hR&&hL[5]>head[5]+0.05&&hR[5]>head[5]+0.05,squat=leg!=null&&B.leg>0.25&&leg<0.62*B.leg;
+  // the standing levels follow the player slowly, and only while they are not doing a move
+  if(!jump&&!squat&&Math.abs(vy)<0.4){B.hipY+=(hip[5]-B.hipY)*0.08;if(ank!=null)B.floor=B.floor==null?ank:B.floor+(ank-B.floor)*0.08;if(leg!=null)B.leg+=(leg-B.leg)*(leg>B.leg?0.15:0.01);}
+  if(B.n<30)return;   // about a second to learn how the player stands
+  if(jump&&now-B.jumpAt>1200){B.jumpAt=now;kinFire('wave',j,'jump');}
+  B.up=up?(B.up||now):0;if(B.up&&now-B.up>200&&now-B.upAt>1500){B.upAt=now;B.up=0;kinFire('circle',j,'up');}
+  B.sq=squat?(B.sq||now):0;if(B.sq&&now-B.sq>150&&now-B.sqAt>1500){B.sqAt=now;B.sq=0;kinFire('fall',j,'squat');}}
+const kinW={cool:0,hist:[],pend:null,x:0,y:0};
+function kinFire(type,j,move){recEv('body',move);KN.lastMove={move,at:performance.now()};if(!started||paused||trans||scene===letters||scene===goodnight)return;
+  const hp=j.HipCenter,c=camToScreen({x:hp[0],y:hp[1]}),x=clamp(c.x,0.15*W,0.85*W);kinW.x=x;kinW.y=H/2;
+  if(move==='jump'){for(let i=0;i<5;i++)emit(rnd(0.1,0.9)*W,H-SA.b-2*U,8,{k:'star',hue:rnd(0,360),angle:-Math.PI/2,spread:0.5,smin:30,smax:70,g:20,szmin:1,szmax:2});}
+  else if(move==='up'){for(let i=0;i<30;i++)emit(rnd(0.05,0.95)*W,rnd(-5,0),1,{k:'star',hue:50,hj:40,angle:Math.PI/2,spread:0.3,smin:20,smax:40,szmin:1,szmax:2});}
+  else{for(let i=0;i<24;i++)emit(rnd(0.1,0.9)*W,H-SA.b,1,{k:'bubble',hue:rnd(180,300),angle:-Math.PI/2,spread:0.4,smin:10,smax:30,g:-6,lmin:1,lmax:2});}
+  sfx.chime(move==='jump'?7:move==='up'?9:4,0.15);lastAct=time;
+  fire({type,x:type==='circle'?W/2:x,y:type==='fall'?H*0.3:H/2,r:14*U},kinW);}
+// "Hands play" with the Kinect: a raised free hand (the wand player's other hand, or a second player's hands) is a pointer too
+function kinHands(){const life=400,used=[false,false];
+  if(S.ai&&KN.mAt&&KN.mAt!==KN.hFed){KN.hFed=KN.mAt;const L=[];
+    const raised=(j,k)=>{const h=j[k],hp=j.HipCenter,sh=j.ShoulderCenter;return h&&h[3]>0&&hp&&(h[5]>hp[5]+0.15||(sh&&sh[2]-h[2]>0.3));};
+    if(KN.j&&FU.hand&&FU.hand.pose&&NOW-FU.handAt<1000){const wk=FU.hand.side==='L'?'HandLeft':'HandRight';for(const k of ['HandLeft','HandRight'])if(k!==wk&&raised(KN.j,k))L.push(KN.j[k]);}
+    if(KN.j2)for(const k of ['HandLeft','HandRight'])if(raised(KN.j2,k))L.push(KN.j2[k]);
+    for(const q of L.slice(0,2)){const p=camToScreen({x:q[0],y:q[1]});let k=-1,bd=1e9;for(let i=0;i<2;i++){if(used[i])continue;const w=handWands[i];const dd=w.active?dist(w.x,w.y,p.x,p.y):1e6+i;if(dd<bd){bd=dd;k=i;}}
+      used[k]=true;const w=handWands[k];if(!w.active){w.fx.reset();w.fy.reset();}wandSeen(w,w.fx.f(p.x,NOW),w.fy.f(p.y,NOW));}}
+  for(const w of handWands)if(w.active&&NOW-w.last>life)w.active=false;}
 async function camStart(){
   camStop();const gen=++camGen;$('camBtn').style.display='none';
   if(KIN){const st=kinStream();T.starting=performance.now();T.stuckSaid=0;camGo(st);return;}
@@ -552,15 +614,17 @@ function tipRefine(v,x,y,thr){try{
   if(!wsum)return null;const rx=f.ox+(sx+mx/wsum*sz/N)/sc,ry=f.oy+(sy+my/wsum*sz/N)/sc;
   return Math.hypot(rx-x,ry-y)<4?{x:rx,y:ry}:null;}catch(e){return null;}}
 function camProcess(){
-  T.fresh=false;const v=T.v;if(!T.on)return;if(v.readyState<2||!v.videoWidth){if(v.paused&&NOW-(T.lastPlayTry||0)>1000){T.lastPlayTry=NOW;v.play().catch(()=>{});}return;}
+  T.fresh=false;const v=KIN?KN.cv:T.v;if(!T.on)return;
+  if(KIN){if(!v||KN.frames===T.kinF)return;T.kinF=KN.frames;}   // v38: Kinect: read its picture straight from the canvas it arrives in (no video pipeline: lower delay)
+  else{if(v.readyState<2||!v.videoWidth){if(v.paused&&NOW-(T.lastPlayTry||0)>1000){T.lastPlayTry=NOW;v.play().catch(()=>{});}return;}
   if(T.rvfcOn){if(!T.newFrame)return;T.newFrame=false;}else{if(NOW-(T.lastProc||0)<15)return;T.lastProc=NOW;}
-  if(v.paused){v.play().catch(()=>{});}
+  if(v.paused){v.play().catch(()=>{});}}
   T.lastFrameAt=NOW;
   if(!S.torch&&T.torchOn&&T.track){T.torchOn=false;T.track.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});}
   // torch (rear camera) once frames flow
   if(S.torch&&!T.torchOn&&T.caps&&T.caps.torch&&T.total>3){T.torchOn=true;T.track.applyConstraints({advanced:[{torch:true}]}).catch(()=>{T.torchOn=false;});}
   const w=T.w,h=T.h;
-  {const vw=v.videoWidth,vh=v.videoHeight;if(vw!==T.vw||vh!==T.vh){T.vw=vw;T.vh=vh;const k=Math.min(w/vw,h/vh);T.fit={sw:vw*k,sh:vh*k,ox:(w-vw*k)/2,oy:(h-vh*k)/2};T.px.fillStyle='#000';T.px.fillRect(0,0,w,h);T.bgN=0;T.trk=null;T.acq=[];}}
+  {const vw=KIN?v.width:v.videoWidth,vh=KIN?v.height:v.videoHeight;if(vw!==T.vw||vh!==T.vh){T.vw=vw;T.vh=vh;const k=Math.min(w/vw,h/vh);T.fit={sw:vw*k,sh:vh*k,ox:(w-vw*k)/2,oy:(h-vh*k)/2};T.px.fillStyle='#000';T.px.fillRect(0,0,w,h);T.bgN=0;T.trk=null;T.acq=[];}}
   T.px.drawImage(v,T.fit.ox,T.fit.oy,T.fit.sw,T.fit.sh);const d=T.px.getImageData(0,0,w,h).data;T.data=d;
   let thr=S.thr,lo=thr-60;const bg=T.bg,bm=T.bm,raw=T.raw,mask=T.mask,lum=T.lum,ii=T.ii,W1=w+1;let nb=0;
   // brightness + integral image (for local contrast). Infrared / light-up tip mode uses the brightest colour channel,
@@ -615,6 +679,7 @@ function camProcess(){
   // FIX 4: once the wand hand is known, a bright spot only counts within wand reach of that hand: faces, lamps and other people are ignored
   // (a spot near a different hand may still win, but only after it has shown up steadily: then that hand becomes the wand hand)
   const G=fuGate();if(G){const ok=b=>{const d=Math.hypot(b.x-G.x,b.y-G.y);return d<G.r&&d>G.rmin;};for(const b of blobs){b.out=!ok(b);if(RC&&b.out&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!ok(soft[k]))soft.splice(k,1);}
+  {const KG=kinGate();if(KG){for(const b of blobs)if(!KG(b.x,b.y)){b.out=true;if(RC&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!KG(soft[k].x,soft[k].y))soft.splice(k,1);}}   // v38
   if(dim){const PRd=PP?Math.max(8,(FU.stkNow?1.2:1.8)*(FU.hand?FU.hand.s:6)):0,near=b=>PP&&Math.hypot(b.x-PP.x,b.y-PP.y)<PRd;for(const b of blobs)if(!near(b)){b.out=true;b.dimOut=true;if(RC&&b.ci>=0)RC[b.ci][3]=5;}for(let k=soft.length-1;k>=0;k--)if(!near(soft[k]))soft.splice(k,1);}
   // tracker: alpha-beta with gated search; new tracks need 3 consistent frames
   let meas=null;const tk=T.trk;
@@ -686,7 +751,7 @@ function thermal(){
 }
 /* ---------- AI helper: hand tracking (MediaPipe, runs on the iPad, nothing leaves it) ---------- */
 const AI={st:'off',lm:null,hands:[],t:0,last:0,ms:0,gap:70,dev:'',err:'',runs:0};
-function aiInit(){
+function aiInit(){if(KIN)return;
   if(AI.st!=='off'&&AI.st!=='fail')return;AI.st='loading';AI.err='';AI.loaded={};
   try{
     const base=new URL('./ai/',location.href).href;const wk=new Worker(base+'worker.mjs',{type:'module'});AI.wk=wk;
@@ -955,7 +1020,7 @@ function fuStep(dt){
   wandSeen(Wd,Wd.fx.f(p.x,NOW),Wd.fy.f(p.y,NOW));
 }
 // hands become pointers when they are not holding the tracked wand (kids play with a bare hand, or when the tip is lost)
-function aiHands(){
+function aiHands(){if(KIN)return kinHands();
   const life=Math.max(350,AI.ms*2+150);const fresh=(S.ai||ARM())&&AI.hands.length&&NOW-AI.t<life;const used=[false,false];
   if(fresh&&AI.t!==AI.fed){AI.fed=AI.t;
     // the hand holding the wand steers the wand itself; only the other hand may play (with Hands play on)
@@ -2017,6 +2082,7 @@ $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters
 $('voiceTest').onclick=()=>{audioInit();clipPreload();const sp=S.speech;S.speech=true;say('Hi friend! Wave your magic wand, and let\'s make some magic!');S.speech=sp;};
 $('camRestart').onclick=()=>{S.useCam=true;save();camStart();syncPanel();};
 $('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();syncPanel();};
+if(KIN){$('kinRow').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
 $('ignore').onclick=ignoreNow;$('clearIgnore').onclick=()=>T.mask.fill(0);
 $('resetFriends').onclick=()=>{S.stars=0;S.friends=0;S.letter=0;S.lettersDone=0;save();syncPanel();};
 function syncPanel(){
@@ -2083,7 +2149,7 @@ function frameBody(){
 }
 addEventListener('resize',resize);
 resize();setScene(bubbles);frame();
-window.__wp={get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand,stickFind,stickImg,fuHandNow,get REC(){return REC}};
+window.__wp={get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand,stickFind,stickImg,fuHandNow,KN,get REC(){return REC}};
 }
 </script>
 </body>

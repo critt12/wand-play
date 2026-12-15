@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wand Play with an Xbox 360 Kinect - setup guide</title>
+<style>
+:root{--ink:#1d1b2e;--soft:#5b5872;--line:#e3e0ef;--bg:#faf9fd;--acc:#5a3fd1;--ok:#1d7a46;--warn:#9a5b00}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:820px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px}
+h2{font-size:22px;margin:38px 0 10px;padding-top:6px;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:22px 0 6px}
+p,li{color:var(--ink)}
+.sub{color:var(--soft);margin:0 0 18px}
+.dl{display:inline-block;background:var(--acc);color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px;margin:6px 10px 6px 0}
+.dl.alt{background:#fff;color:var(--acc);border:2px solid var(--acc)}
+ol li,ul li{margin:6px 0}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:14px 0}
+.note{border-left:4px solid var(--warn);background:#fff8ec}
+table{border-collapse:collapse;width:100%;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:15.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{background:#f1eefb;font-weight:600}
+code{background:#f1eefb;padding:1px 5px;border-radius:5px;font-size:15px}
+svg{max-width:100%;height:auto;display:block;margin:8px auto}
+.small{font-size:14.5px;color:var(--soft)}
+</style>
+</head>
+<body>
+<main>
+<h1>Wand Play with an Xbox 360 Kinect</h1>
+<p class="sub">A Windows PC plus the Kinect: the wand works in any room light, the whole body plays, and the game shows on the TV.</p>
+<a class="dl" href="wand-play-kinect.zip">Download the PC helper (zip)</a>
+<a class="dl alt" href="https://www.microsoft.com/en-us/download/details.aspx?id=40278">Kinect SDK v1.8 (Microsoft)</a>
+
+<h2>How it fits together</h2>
+<svg viewBox="0 0 760 250" role="img" aria-label="Kinect on the TV, connected to the PC by USB, PC to TV by HDMI, child standing about 2 metres away">
+ <rect x="40" y="40" width="230" height="135" rx="8" fill="#2b2840"/><rect x="50" y="50" width="210" height="115" fill="#6f5bd8"/>
+ <text x="155" y="112" fill="#fff" font-size="16" text-anchor="middle" font-family="sans-serif">TV (the game)</text>
+ <rect x="95" y="22" width="120" height="16" rx="6" fill="#111"/><circle cx="135" cy="30" r="4" fill="#4a4"/><circle cx="175" cy="30" r="4" fill="#a33"/>
+ <text x="155" y="14" font-size="13" text-anchor="middle" font-family="sans-serif" fill="#1d1b2e">Kinect, centred, level</text>
+ <rect x="40" y="200" width="90" height="40" rx="6" fill="#d9d4ef"/><text x="85" y="225" font-size="14" text-anchor="middle" font-family="sans-serif">PC</text>
+ <path d="M130 215 C 300 215, 300 40, 215 30" fill="none" stroke="#5a3fd1" stroke-width="2" stroke-dasharray="5 4"/>
+ <text x="300" y="150" font-size="12.5" font-family="sans-serif" fill="#5a3fd1">USB (back port)</text>
+ <path d="M110 200 L 110 175" stroke="#1d1b2e" stroke-width="2"/><text x="118" y="192" font-size="12.5" font-family="sans-serif">HDMI</text>
+ <circle cx="610" cy="70" r="16" fill="#f5c27a"/><rect x="596" y="88" width="28" height="70" rx="10" fill="#ffb347"/>
+ <line x1="596" y1="100" x2="560" y2="70" stroke="#ffb347" stroke-width="8" stroke-linecap="round"/><line x1="560" y1="70" x2="535" y2="48" stroke="#555" stroke-width="3"/><circle cx="533" cy="46" r="5" fill="#fff" stroke="#999"/>
+ <line x1="602" y1="158" x2="596" y2="205" stroke="#ffb347" stroke-width="9" stroke-linecap="round"/><line x1="618" y1="158" x2="624" y2="205" stroke="#ffb347" stroke-width="9" stroke-linecap="round"/>
+ <line x1="290" y1="232" x2="600" y2="232" stroke="#1d1b2e" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+ <defs><marker id="a" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#1d1b2e"/></marker></defs>
+ <text x="445" y="248" font-size="13" text-anchor="middle" font-family="sans-serif">1.5 to 3 m (5 to 10 ft): a child at about 2 m</text>
+</svg>
+<p>The Kinect sends three things to the PC 30 times a second: an <b>infrared picture</b> (the wand's reflective tip shines in the Kinect's own invisible light), a <b>depth picture</b> (which pixels are a person, and how far away) and a <b>body skeleton</b>. A small helper program on the PC tidies them up and passes them to the game in Edge or Chrome. Nothing is ever saved.</p>
+
+<h2>What you need</h2>
+<table>
+<tr><th>Part</th><th>Notes</th></tr>
+<tr><td>Xbox 360 Kinect</td><td>Model 1414 or 1473. Not the Xbox One Kinect.</td></tr>
+<tr><td>Xbox 360 Kinect power adapter</td><td>12V 1.08A, with a wall plug and a normal USB plug. Not the Xbox One "Kinect Adapter for Windows".</td></tr>
+<tr><td>Windows 10 or 11 PC</td><td>Any PC from the last ten years has power to spare. Use a USB port on the back (straight on the motherboard).</td></tr>
+<tr><td>HDMI cable to the TV</td><td>Optional, but the TV is the best screen. The game can also run on the iPad over Wi-Fi.</td></tr>
+<tr><td>Optional: a Kinect TV clip</td><td>A few dollars; holds the Kinect on top of a flat TV, centred and level.</td></tr>
+</table>
+
+<h2>One-time setup (about 20 minutes)</h2>
+<ol>
+<li>Leave the Kinect <b>unplugged</b>.</li>
+<li>Install <a href="https://www.microsoft.com/en-us/download/details.aspx?id=40278">Kinect for Windows SDK v1.8</a> (the file is <code>KinectSDK-v1.8-Setup.exe</code>). Restart the PC.</li>
+<li>Plug the adapter's power brick into the wall, the Kinect into the adapter, then the adapter's USB plug into a <b>back</b> USB port. Wait a minute while Windows installs the drivers.</li>
+<li><a href="wand-play-kinect.zip">Download the helper</a> and unzip it, for example to the Desktop.</li>
+<li>Double-click <b>check-kinect.bat</b>. It checks seven things in order and says in plain words what to fix. It changes nothing by itself.</li>
+</ol>
+<div class="box note"><b>Windows 11:</b> Microsoft made the Kinect drivers in 2013, for Windows 7 and 8. They usually work on Windows 11. When they don't, the Kinect shows up only as an audio device. The checker walks you through the fixes: replug (power first, then USB), turn off <i>Memory integrity</i>, or remove and reinstall the drivers.</div>
+
+<h2>Playing</h2>
+<ol>
+<li>Double-click <b>Play Wand Play.bat</b>. A helper window opens (keep it open) and the game opens full screen. If Windows asks about the firewall, choose Allow.</li>
+<li>Tap the star. In the first few seconds the Kinect aims itself at the player (you hear its motor).</li>
+<li><b>Alt+F4</b> closes the game; closing the helper window stops the Kinect.</li>
+</ol>
+<p><b>On the iPad instead of the TV:</b> right-click <b>start-kinect-ipad.bat</b>, choose <i>Run as administrator</i>, and open the address it shows in Safari on the iPad (same Wi-Fi). Only devices on your home network can connect.</p>
+
+<h3>Body moves</h3>
+<ul>
+<li><b>Jump</b>: the scene's big wave spell, with stars shooting up.</li>
+<li><b>Both hands up over the head</b>: a circle spell and a star shower.</li>
+<li><b>Squat down low</b>: a falling spell and bubbles.</li>
+</ul>
+<p>They work in every game except letter tracing and goodnight. To turn them off, hold the gear, then <i>Body moves</i>. With <i>Hands play</i> on, a raised free hand (or a grown-up's hands) also plays.</p>
+
+<h3>Where to put things</h3>
+<ul>
+<li>Kinect centred on the TV, 0.6 to 1.8 m (2 to 6 ft) off the floor, level. It tilts itself up or down.</li>
+<li>Player 1.5 to 3 m (5 to 10 ft) away, whole body in view. Too close, and the game shows <i>step back</i> in the grown-up settings.</li>
+<li>Room light does not matter: the wand works even in the dark.</li>
+<li>Avoid sunlight on the play area and on the Kinect, and avoid mirrors or glass doors behind the player.</li>
+</ul>
+
+<h2>The old sensor's weak spots, and what handles each</h2>
+<table>
+<tr><th>Weak spot (2010 sensor)</th><th>What the system does</th></tr>
+<tr><td>Small, low-resolution infrared picture: a far-away tip is only a pixel or two</td><td>The helper reads the full 640×480 picture and keeps the <i>brightest</i> pixel of each 2×2 block (averaging would dim a small tip to a quarter).</td></tr>
+<tr><td>The Kinect lights the room with a pattern of dots, so a small tip shows as a few separate sparkles</td><td>Each fully bright pixel is grown by one pixel all round, joining the sparkles into one round spot. Tested down to a single dot.</td></tr>
+<tr><td>Lamps, windows and shiny things also glow in infrared</td><td>The Kinect knows how far away each hand is, so it knows how many pixels a wand can reach. A bright spot out of reach of every hand is never the tip. The game's own lamp-learning still runs too.</td></tr>
+<tr><td>Sunlight drowns its infrared light</td><td>The helper measures it and the game warns the grown-up: close the curtains.</td></tr>
+<tr><td>Jittery skeleton</td><td>The Kinect's own joint smoothing, set light, plus the game's smoothing.</td></tr>
+<tr><td>Delay</td><td>The game reads the infrared picture straight from the network, skipping the browser's video pipeline (about two frames sooner). Joint smoothing predicts half a frame ahead.</td></tr>
+<tr><td>Grabs whoever walks in; tracks only 2 people fully</td><td>The helper locks onto the player in the middle and keeps them, even with others in the room. <i>Switch wand player</i> moves the lock.</td></tr>
+<tr><td>Tip hidden behind the hand or turned away</td><td>The game follows the wand hand from the skeleton until the tip shows again.</td></tr>
+<tr><td>Fixed view: children's heads or feet get cut off</td><td>The motor aims itself, a few degrees at a time, until head and feet are both in view. <i>Aim the Kinect</i> repeats this.</td></tr>
+<tr><td>Body view in the corner looked rough</td><td>The depth camera gives a clean outline of the player (others shown dimmer). It is still only an outline: no face or picture is ever shown.</td></tr>
+<tr><td>Windows 11 drivers</td><td><b>check-kinect.bat</b> finds the problem and gives the fix.</td></tr>
+<tr><td>Internet drops</td><td>The helper keeps a copy of the game on the PC and uses it when the website can't be reached.</td></tr>
+</table>
+
+<h2>Troubleshooting</h2>
+<table>
+<tr><th>What you see</th><th>Do this</th></tr>
+<tr><td>Helper says "No working Kinect found"</td><td>Run <b>check-kinect.bat</b>. Most often: the power brick isn't in the wall, or the USB is in a front port or a hub.</td></tr>
+<tr><td>"The USB port is too busy"</td><td>Use a different back USB port, away from webcams and USB drives. USB 2.0 ports (black inside) are the most reliable.</td></tr>
+<tr><td>The magic moves the wrong way</td><td>Hold the gear, then <i>Mirror</i>.</td></tr>
+<tr><td>It follows the wrong person</td><td>Hold the gear, then <i>Switch wand player</i>.</td></tr>
+<tr><td>The wand isn't seen, only the hand</td><td>Point the tip toward the Kinect, and close curtains if the sun is out. If the room picture looks washed out, start the helper with <code>-Gain 0.2</code>.</td></tr>
+<tr><td>The motor keeps moving</td><td>Start with <code>-NoAutoTilt</code>, or set an angle once with <code>-Tilt 5</code>.</td></tr>
+<tr><td>Port 8080 is taken</td><td>Start with <code>-Port 8090</code>.</td></tr>
+</table>
+<p class="small">The options go after the file name, in a command window or inside the .bat file. Example: <code>"Play Wand Play.bat" -NoAutoTilt</code>.</p>
+</main>
+</body>
+</html>
