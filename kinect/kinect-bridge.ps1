@@ -1,25 +1,32 @@
 # Wand Play - Kinect helper for Windows (Xbox 360 Kinect + Kinect for Windows SDK 1.8)
 #
 # What it does:
-#   - reads the Kinect's infrared picture (the wand tip shines in the Kinect's own infrared light)
-#     and its body tracking, and sends both to the game over this PC's own network connection
-#   - serves the game itself at http://localhost:8080/?kinect=1 (it fetches the game from the website)
-# Nothing is saved and nothing leaves the PC except the request for the game's web page.
+#   - reads the Kinect's infrared picture (the wand tip shines in the Kinect's own infrared light), its depth picture
+#     (who is a person, and how far away) and its body tracking, and sends them to the game over this PC's own network
+#   - serves the game itself at http://localhost:8080/?kinect=1 (fetched from the website, and kept on this PC so the
+#     game still starts when the internet is down)
+#   - locks onto one player, tilts the Kinect so that player fits in the picture, and warns about sunlight
+# Nothing from the Kinect is ever saved: the pictures only go to the game, live.
 #
-# Start it with start-kinect.bat (or start-kinect-ipad.bat to play on the iPad over Wi-Fi).
+# Start it with "Play Wand Play.bat" (opens the game full screen on this PC), start-kinect.bat (helper only)
+# or start-kinect-ipad.bat (to play on the iPad over Wi-Fi).
 # Options: -Port 8080  -Lan (allow the iPad on the same Wi-Fi; needs Run as administrator)
+#          -Open (open the game full screen in Edge or Chrome once the helper is running)
 #          -Flip (mirror the picture left-right)  -Gain 0.3 (fixed infrared brightness instead of automatic)
-#          -Tilt 10 (tilt the Kinect's motor up/down, -27 to 27 degrees, set once at start)
+#          -Tilt 10 (set the Kinect's motor to this angle, -27 to 27, and leave it there; turns off automatic aiming)
+#          -NoAutoTilt (never move the motor)  -NoLock (let the Kinect pick who to track, as it does by itself)
 
-param([int]$Port = 8080, [switch]$Lan, [switch]$Flip, [double]$Gain = 0, [int]$Tilt = 999)
+param([int]$Port = 8080, [switch]$Lan, [switch]$Open, [switch]$Flip, [double]$Gain = 0, [int]$Tilt = 999,
+      [switch]$NoAutoTilt, [switch]$NoLock)
 
 $ErrorActionPreference = 'Stop'
+$Host.UI.RawUI.WindowTitle = 'Wand Play - Kinect helper (keep this open while playing)'
 $dll = Join-Path ${env:ProgramFiles} 'Microsoft SDKs\Kinect\v1.8\Assemblies\Microsoft.Kinect.dll'
 if (-not (Test-Path $dll)) {
   Write-Host ''
   Write-Host 'The Kinect for Windows SDK v1.8 is not installed.' -ForegroundColor Red
   Write-Host 'Install "Kinect for Windows SDK v1.8" from Microsoft (the SDK, not only the Runtime),'
-  Write-Host 'restart the PC, then start this again.'
+  Write-Host 'restart the PC, then start this again. check-kinect.bat explains each step.'
   exit 1
 }
 
@@ -38,27 +45,45 @@ using Microsoft.Kinect;
 public class WandKinect
 {
     public static string Site = "https://critt12.github.io/wand-play";
+    public static string CacheDir = "";
     public static int Port = 8080;
     public static bool Lan = false;
     public static bool Flip = false;
     public static double FixedGain = 0;
     public static int Tilt = 999;
+    public static bool AutoTilt = true;
+    public static bool Lock = true;
 
     class Client { public WebSocket Ws; public int Busy; }
 
+    const int W = 320, H = 240, MW = 160, MH = 120;
     static KinectSensor sensor;
     static HttpListener listener;
     static readonly object lk = new object();
     static readonly List<Client> clients = new List<Client>();
     static byte[] raw;
+    static DepthImagePixel[] dpx;
     static Skeleton[] skels;
-    static double gain = 0.25;
+    static readonly int[] pool = new int[W * H];
+    static readonly bool[] hot = new bool[W * H];
+    static double gain = 0.25, sun = 0;
     static readonly int[] hist = new int[1024];
-    static int irCount, bodyCount, irRate;
+    static int irCount, irRate, people;
     static bool bodyNow;
     static DateTime rateAt = DateTime.Now;
     static volatile bool running;
+    static volatile bool online = true;
     public static string LastError = "";
+
+    // the player the game follows (locked by the Kinect's tracking id), and a second player for "Hands play"
+    static int lockId, otherId, chosenA = -1, chosenB = -1, wandIndex = -1;
+    static DateTime lockSeen = DateTime.MinValue;
+    static volatile bool swapReq;
+
+    // automatic aiming of the Kinect's motor
+    static volatile bool tilting;
+    static int tiltNow = 0, tiltMoves, tiltGood;
+    static DateTime tiltAt = DateTime.MinValue, aimUntil = DateTime.MinValue;
 
     public static string Start()
     {
@@ -70,25 +95,45 @@ public class WandKinect
         if (sensor == null)
         {
             var sb = new StringBuilder("No working Kinect found.");
-            foreach (KinectSensor k in KinectSensor.KinectSensors) sb.Append(" Kinect status: " + k.Status + ".");
-            if (KinectSensor.KinectSensors.Count == 0) sb.Append(" None plugged in: check the USB cable and that the adapter's power plug is in the wall.");
+            foreach (KinectSensor k in KinectSensor.KinectSensors) sb.Append(" Kinect status: " + k.Status + " (" + Explain(k.Status) + ").");
+            if (KinectSensor.KinectSensors.Count == 0) sb.Append(" None plugged in: check the USB cable and that the adapter's power plug is in the wall. Run check-kinect.bat for a full check.");
             return sb.ToString();
         }
-        // the infrared picture comes through the colour stream (no colour picture at the same time); body tracking needs depth
+        // the infrared picture comes through the colour stream (no colour picture at the same time); depth gives who is a person
         sensor.ColorStream.Enable(ColorImageFormat.InfraredResolution640x480Fps30);
         sensor.DepthStream.Enable(DepthImageFormat.Resolution320x240Fps30);
-        sensor.SkeletonStream.Enable();
+        // the Kinect's own joint smoothing, set light: steadier joints with almost no added delay (it predicts half a frame ahead)
+        var sp = new TransformSmoothParameters();
+        sp.Smoothing = 0.4f; sp.Correction = 0.5f; sp.Prediction = 0.5f; sp.JitterRadius = 0.05f; sp.MaxDeviationRadius = 0.04f;
+        sensor.SkeletonStream.Enable(sp);
+        if (Lock) sensor.SkeletonStream.AppChoosesSkeletons = true;
         skels = new Skeleton[sensor.SkeletonStream.FrameSkeletonArrayLength];
         sensor.AllFramesReady += OnFrames;
         sensor.Start();
-        if (Tilt >= -27 && Tilt <= 27) { try { sensor.ElevationAngle = Tilt; } catch (Exception) { } }
+        try { tiltNow = sensor.ElevationAngle; } catch (Exception) { }
+        if (Tilt >= -27 && Tilt <= 27) { AutoTilt = false; SetTilt(Tilt); }
 
+        if (CacheDir.Length > 0) { try { Directory.CreateDirectory(CacheDir); } catch (Exception) { CacheDir = ""; } }
         listener = new HttpListener();
         listener.Prefixes.Add(Lan ? "http://+:" + Port + "/" : "http://localhost:" + Port + "/");
         listener.Start();
         running = true;
         Task.Run(() => Serve());
         return "";
+    }
+
+    public static string Explain(KinectStatus s)
+    {
+        switch (s)
+        {
+            case KinectStatus.NotPowered: return "no power: plug the adapter's power brick into the wall";
+            case KinectStatus.InsufficientBandwidth: return "the USB port is too busy: use a USB port on the back of the PC, not a hub, with nothing else on it";
+            case KinectStatus.Initializing: return "still starting, wait a few seconds";
+            case KinectStatus.NotReady: return "the driver is not ready: unplug the Kinect's USB, wait 10 seconds, plug it back in";
+            case KinectStatus.Error: return "the Kinect reported an error: unplug USB and power for 10 seconds";
+            case KinectStatus.Disconnected: return "unplugged";
+            default: return s.ToString();
+        }
     }
 
     public static void Stop()
@@ -101,21 +146,20 @@ public class WandKinect
     public static string Status()
     {
         double sec = (DateTime.Now - rateAt).TotalSeconds;
-        if (sec >= 1.5)
-        {
-            irRate = (int)Math.Round(irCount / sec);
-            irCount = 0; bodyCount = 0; rateAt = DateTime.Now;
-        }
+        if (sec >= 1.5) { irRate = (int)Math.Round(irCount / sec); irCount = 0; rateAt = DateTime.Now; }
         int n; lock (lk) n = clients.Count;
+        string st = sensor == null ? "" : sensor.Status == KinectStatus.Connected ? "" : " | KINECT: " + Explain(sensor.Status);
         return string.Format(CultureInfo.InvariantCulture,
-            "infrared {0} fps | body {1} | games connected {2} | brightness gain {3:0.00}{4}",
-            irRate, bodyNow ? "tracked" : "not seen", n, gain, LastError.Length > 0 ? " | last error: " + LastError : "");
+            "infrared {0} fps | player {1} | people seen {2} | tilt {3} | games connected {4} | gain {5:0.00}{6}{7}{8}{9}",
+            irRate, bodyNow ? "tracked" : "not seen", people, tiltNow, n, gain,
+            sun > 0.02 ? " | STRONG SUNLIGHT OR A HOT LAMP IN VIEW" : "", online ? "" : " | offline: using the saved game",
+            st, LastError.Length > 0 ? " | last error: " + LastError : "");
     }
 
     // ---------- Kinect frames ----------
     static void OnFrames(object s, AllFramesReadyEventArgs e)
     {
-        byte[] ir = null; string body = null;
+        byte[] ir = null, mask = null; string body = null;
         try
         {
             using (ColorImageFrame cf = e.OpenColorImageFrame())
@@ -132,30 +176,62 @@ public class WandKinect
             {
                 if (sf != null) { sf.CopySkeletonDataTo(skels); body = MakeBody(); }
             }
+            using (DepthImageFrame df = e.OpenDepthImageFrame())
+            {
+                if (df != null)
+                {
+                    if (dpx == null || dpx.Length != df.PixelDataLength) dpx = new DepthImagePixel[df.PixelDataLength];
+                    df.CopyDepthImagePixelDataTo(dpx);
+                    mask = MakeMask(df.Width, df.Height);
+                }
+            }
         }
         catch (Exception ex) { LastError = ex.Message; }
-        if (ir != null || body != null) Broadcast(ir, body);
+        if (ir != null || body != null) Broadcast(ir, mask, body);
     }
 
-    // 640x480 16-bit infrared (10 useful bits at the top) -> 320x240 8-bit, brightness set so the room sits low and the tip saturates
+    // 640x480 16-bit infrared (10 useful bits at the top) -> 320x240 8-bit.
+    // Each output pixel is the BRIGHTEST of its 2x2 block (averaging would dim a far-away tip to a quarter), and every
+    // pixel that comes out fully bright is grown by one pixel all round: the Kinect lights the room with a pattern of
+    // dots, so a small reflective tip shows as a few separate bright dots; growing them joins them into one round spot.
     static byte[] ConvertIr(int w, int h)
     {
-        const int W = 320, H = 240;
         byte[] o = new byte[5 + W * H];
         o[0] = 1; o[1] = (byte)(W & 255); o[2] = (byte)(W >> 8); o[3] = (byte)(H & 255); o[4] = (byte)(H >> 8);
         Array.Clear(hist, 0, hist.Length);
-        double g = FixedGain > 0 ? FixedGain : gain;
+        int sat = 0;
         for (int y = 0; y < H; y++)
         {
             int r0 = (2 * y) * w, r1 = (2 * y + 1) * w;
             for (int x = 0; x < W; x++)
             {
-                int a = 2 * x;
-                int v = (Px(r0 + a) + Px(r0 + a + 1) + Px(r1 + a) + Px(r1 + a + 1)) >> 2;   // 0..1023
-                hist[v]++;
-                int b = (int)(v * g); if (b > 255) b = 255;
-                int ox = Flip ? W - 1 - x : x;
-                o[5 + y * W + ox] = (byte)b;
+                int a = r0 + 2 * x, b = r1 + 2 * x;
+                int v = Math.Max(Math.Max(Px(a), Px(a + 1)), Math.Max(Px(b), Px(b + 1)));   // 0..1023
+                hist[v]++; if (v >= 1000) sat++;
+                pool[y * W + (Flip ? W - 1 - x : x)] = v;
+            }
+        }
+        sun = sun * 0.9 + 0.1 * sat / (double)(W * H);
+        double g = FixedGain > 0 ? FixedGain : gain;
+        int full = Math.Min((int)Math.Ceiling(255 / g), 980);   // a nearly saturated pixel (the tip) is always full white, whatever the gain
+        for (int i = 0; i < W * H; i++) hot[i] = pool[i] >= full;
+        for (int y = 0; y < H; y++)
+        {
+            for (int x = 0; x < W; x++)
+            {
+                int i = y * W + x, v = hot[i] ? 255 : (int)(pool[i] * g);
+                if (v < 255)
+                {
+                    bool near = false;
+                    for (int dy = -1; dy <= 1 && !near; dy++)
+                    {
+                        int yy = y + dy; if (yy < 0 || yy >= H) continue;
+                        for (int dx = -1; dx <= 1; dx++) { int xx = x + dx; if (xx >= 0 && xx < W && hot[yy * W + xx]) { near = true; break; } }
+                    }
+                    if (near) v = 255;
+                }
+                else v = 255;
+                o[5 + i] = (byte)v;
             }
         }
         if (FixedGain <= 0)
@@ -171,31 +247,127 @@ public class WandKinect
 
     static int Px(int i) { int k = 2 * i; return (raw[k] | (raw[k + 1] << 8)) >> 6; }
 
+    // who is a person, from the depth picture: 255 = the wand player, 140 = anyone else, 0 = room. 160x120.
+    static byte[] MakeMask(int w, int h)
+    {
+        byte[] o = new byte[5 + MW * MH];
+        o[0] = 2; o[1] = (byte)(MW & 255); o[2] = (byte)(MW >> 8); o[3] = (byte)(MH & 255); o[4] = (byte)(MH >> 8);
+        int sx = w / MW, sy = h / MH, wi = wandIndex + 1;
+        for (int y = 0; y < MH; y++)
+            for (int x = 0; x < MW; x++)
+            {
+                int p = dpx[(y * sy) * w + x * sx].PlayerIndex;
+                o[5 + y * MW + (Flip ? MW - 1 - x : x)] = (byte)(p == 0 ? 0 : p == wi ? 255 : 140);
+            }
+        return o;
+    }
+
     static readonly JointType[] joints = {
-        JointType.Head, JointType.ShoulderLeft, JointType.ShoulderRight, JointType.ElbowLeft, JointType.ElbowRight,
-        JointType.WristLeft, JointType.WristRight, JointType.HandLeft, JointType.HandRight,
+        JointType.Head, JointType.ShoulderCenter, JointType.ShoulderLeft, JointType.ShoulderRight, JointType.ElbowLeft, JointType.ElbowRight,
+        JointType.WristLeft, JointType.WristRight, JointType.HandLeft, JointType.HandRight, JointType.Spine, JointType.HipCenter,
         JointType.HipLeft, JointType.HipRight, JointType.KneeLeft, JointType.KneeRight, JointType.AnkleLeft, JointType.AnkleRight };
+
+    // how good a person is as the wand player: near the middle of the view, at a good playing distance
+    static double Score(Skeleton s) { return Math.Abs(s.Position.X) + 0.5 * Math.Abs(s.Position.Z - 2.0); }
+
+    static void Choose(List<Skeleton> seen)
+    {
+        DateTime now = DateTime.Now;
+        Skeleton cur = null;
+        foreach (Skeleton s in seen) if (s.TrackingId == lockId) cur = s;
+        if (cur != null) lockSeen = now;
+        if (swapReq)
+        {
+            swapReq = false;
+            Skeleton next = null;
+            foreach (Skeleton s in seen) if (s.TrackingId != lockId && (next == null || Score(s) < Score(next))) next = s;
+            if (next != null) { lockId = next.TrackingId; cur = next; lockSeen = now; }
+        }
+        if (cur == null && (now - lockSeen).TotalMilliseconds > 1000)
+        {
+            foreach (Skeleton s in seen) if (cur == null || Score(s) < Score(cur)) cur = s;
+            lockId = cur != null ? cur.TrackingId : 0;
+            if (cur != null) { lockSeen = now; StartAim(30); }
+        }
+        otherId = 0;
+        Skeleton o2 = null;
+        foreach (Skeleton s in seen) if (s.TrackingId != lockId && (o2 == null || Score(s) < Score(o2))) o2 = s;
+        if (o2 != null) otherId = o2.TrackingId;
+        if (!Lock) return;
+        if (lockId != chosenA || otherId != chosenB)
+        {
+            try
+            {
+                if (lockId != 0 && otherId != 0) sensor.SkeletonStream.ChooseSkeletons(lockId, otherId);
+                else if (lockId != 0) sensor.SkeletonStream.ChooseSkeletons(lockId);
+                else sensor.SkeletonStream.ChooseSkeletons();
+                chosenA = lockId; chosenB = otherId;
+            }
+            catch (Exception ex) { LastError = ex.Message; }
+        }
+    }
 
     static string MakeBody()
     {
-        Skeleton best = null;
-        foreach (Skeleton sk in skels)
+        var seen = new List<Skeleton>();
+        foreach (Skeleton sk in skels) if (sk != null && sk.TrackingState != SkeletonTrackingState.NotTracked && sk.TrackingId != 0) seen.Add(sk);
+        people = seen.Count;
+        Skeleton best = null, second = null;
+        if (Lock)
         {
-            if (sk == null || sk.TrackingState != SkeletonTrackingState.Tracked) continue;
-            if (best == null || sk.Position.Z < best.Position.Z) best = sk;   // the player nearest the Kinect
+            Choose(seen);
+            for (int i = 0; i < skels.Length; i++)
+            {
+                Skeleton sk = skels[i];
+                if (sk == null || sk.TrackingState != SkeletonTrackingState.Tracked) continue;
+                if (sk.TrackingId == lockId) { best = sk; wandIndex = i; }
+                else if (sk.TrackingId == otherId) second = sk;
+            }
         }
+        else
+        {
+            for (int i = 0; i < skels.Length; i++)
+            {
+                Skeleton sk = skels[i];
+                if (sk == null || sk.TrackingState != SkeletonTrackingState.Tracked) continue;
+                if (best == null || sk.Position.Z < best.Position.Z) { second = best; best = sk; wandIndex = i; }
+                else second = sk;
+            }
+        }
+        if (best == null) wandIndex = -1;
         bodyNow = best != null;
+        if (best != null) Aim(best);
         long t = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
-        if (best == null) return "{\"t\":" + t + ",\"j\":null}";
-        bodyCount++;
-        var sb = new StringBuilder("{\"t\":" + t + ",\"j\":{");
+        var sb = new StringBuilder("{\"t\":" + t);
+        sb.Append(",\"id\":").Append(best != null ? best.TrackingId : 0).Append(",\"n\":").Append(people).Append(",\"tilt\":").Append(tiltNow);
+        sb.Append(",\"sun\":").Append(sun.ToString("0.0000", CultureInfo.InvariantCulture));
+        sb.Append(",\"aim\":").Append(DateTime.Now < aimUntil ? 1 : 0).Append(",\"mv\":").Append(tilting ? 1 : 0);
+        if (best != null)
+        {
+            FrameEdges c = best.ClippedEdges;
+            string clip = ((c & FrameEdges.Top) != 0 ? "T" : "") + ((c & FrameEdges.Bottom) != 0 ? "B" : "") +
+                          ((c & FrameEdges.Left) != 0 ? (Flip ? "R" : "L") : "") + ((c & FrameEdges.Right) != 0 ? (Flip ? "L" : "R") : "");
+            sb.Append(",\"clip\":\"").Append(clip).Append('"');
+            sb.Append(",\"z\":").Append(best.Position.Z.ToString("0.00", CultureInfo.InvariantCulture));
+        }
+        sb.Append(",\"j\":"); Joints(sb, best);
+        sb.Append(",\"j2\":"); Joints(sb, second);
+        sb.Append('}');
+        return sb.ToString();
+    }
+
+    // each joint: [x, y in the picture (0..1), distance from the Kinect (m), 2 tracked / 1 guessed / 0 not seen, X, Y in metres (Y up)]
+    static void Joints(StringBuilder sb, Skeleton sk)
+    {
+        if (sk == null) { sb.Append("null"); return; }
+        sb.Append('{');
         bool first = true;
         foreach (JointType jt in joints)
         {
-            Joint j = best.Joints[jt];
+            Joint j = sk.Joints[jt];
             DepthImagePoint p = sensor.CoordinateMapper.MapSkeletonPointToDepthPoint(j.Position, DepthImageFormat.Resolution320x240Fps30);
-            double x = p.X / 320.0, y = p.Y / 240.0;
-            if (Flip) x = 1 - x;
+            double x = p.X / 320.0, y = p.Y / 240.0, X = j.Position.X;
+            if (Flip) { x = 1 - x; X = -X; }
             int st = j.TrackingState == JointTrackingState.Tracked ? 2 : j.TrackingState == JointTrackingState.Inferred ? 1 : 0;
             if (!first) sb.Append(',');
             first = false;
@@ -203,35 +375,81 @@ public class WandKinect
               .Append(x.ToString("0.0000", CultureInfo.InvariantCulture)).Append(',')
               .Append(y.ToString("0.0000", CultureInfo.InvariantCulture)).Append(',')
               .Append(j.Position.Z.ToString("0.000", CultureInfo.InvariantCulture)).Append(',')
-              .Append(st).Append(']');
+              .Append(st).Append(',')
+              .Append(X.ToString("0.000", CultureInfo.InvariantCulture)).Append(',')
+              .Append(j.Position.Y.ToString("0.000", CultureInfo.InvariantCulture)).Append(']');
         }
-        sb.Append("}}");
-        return sb.ToString();
+        sb.Append('}');
+    }
+
+    // ---------- automatic aiming: tilt the motor a few degrees at a time until the player's head and feet are both in view ----------
+    static void StartAim(int sec)
+    {
+        if (!AutoTilt) return;
+        aimUntil = DateTime.Now.AddSeconds(sec); tiltMoves = 0; tiltGood = 0;
+    }
+
+    static void Aim(Skeleton sk)
+    {
+        if (!AutoTilt || tilting || DateTime.Now >= aimUntil) return;
+        if ((DateTime.Now - tiltAt).TotalMilliseconds < 2200) return;   // let the motor and the tracking settle between moves
+        if (sk.Joints[JointType.Head].TrackingState != JointTrackingState.Tracked) return;
+        var m = sensor.CoordinateMapper;
+        int hy = m.MapSkeletonPointToDepthPoint(sk.Joints[JointType.Head].Position, DepthImageFormat.Resolution320x240Fps30).Y;
+        int fy = 0;
+        foreach (JointType jt in new[] { JointType.AnkleLeft, JointType.AnkleRight })
+            if (sk.Joints[jt].TrackingState != JointTrackingState.NotTracked)
+                fy = Math.Max(fy, m.MapSkeletonPointToDepthPoint(sk.Joints[jt].Position, DepthImageFormat.Resolution320x240Fps30).Y);
+        FrameEdges c = sk.ClippedEdges;
+        bool top = (c & FrameEdges.Top) != 0 || hy < 12, bottom = (c & FrameEdges.Bottom) != 0 || fy == 0 || fy > 234;
+        int step = 0;
+        if (top && !bottom) step = 4;                       // head cut off: tilt up
+        else if (bottom && !top && hy > 40) step = -4;      // feet cut off and room above the head: tilt down
+        else if (!top && !bottom) { if (++tiltGood > 45) aimUntil = DateTime.Now; return; }
+        else return;                                        // both cut off: the player is too close, the game tells them to step back
+        if (tiltMoves >= 10) { aimUntil = DateTime.Now; return; }
+        tiltGood = 0; tiltMoves++;
+        SetTilt(tiltNow + step);
+    }
+
+    static void SetTilt(int a)
+    {
+        a = Math.Max(-27, Math.Min(27, a));
+        if (tilting) return;
+        tilting = true; tiltAt = DateTime.Now;
+        Task.Run(() =>
+        {
+            try { sensor.ElevationAngle = a; tiltNow = a; }
+            catch (Exception ex) { LastError = "tilt: " + ex.Message; }
+            finally { tiltAt = DateTime.Now; tilting = false; }
+        });
     }
 
     // ---------- sending: a game that is still busy with the last frame skips this one (no backlog, no delay) ----------
     public static Action<byte[], string> Tap;   // for testing without a web browser
-    static void Broadcast(byte[] ir, string body)
+    static void Broadcast(byte[] ir, byte[] mask, string body)
     {
-        Action<byte[], string> tap = Tap; if (tap != null) tap(ir, body);
+        Action<byte[], string> tap = Tap;
+        if (tap != null) { if (mask != null) tap(mask, null); tap(ir, body); }
         List<Client> list; lock (lk) list = new List<Client>(clients);
         foreach (Client c in list)
         {
             if (Interlocked.CompareExchange(ref c.Busy, 1, 0) != 0) continue;
-            SendTo(c, ir, body);
+            SendTo(c, ir, mask, body);
         }
     }
 
-    static async void SendTo(Client c, byte[] ir, string body)
+    static async void SendTo(Client c, byte[] ir, byte[] mask, string body)
     {
         try
         {
-            if (ir != null) await c.Ws.SendAsync(new ArraySegment<byte>(ir), WebSocketMessageType.Binary, true, CancellationToken.None);
             if (body != null)
             {
                 byte[] b = Encoding.UTF8.GetBytes(body);
                 await c.Ws.SendAsync(new ArraySegment<byte>(b), WebSocketMessageType.Text, true, CancellationToken.None);
             }
+            if (mask != null) await c.Ws.SendAsync(new ArraySegment<byte>(mask), WebSocketMessageType.Binary, true, CancellationToken.None);
+            if (ir != null) await c.Ws.SendAsync(new ArraySegment<byte>(ir), WebSocketMessageType.Binary, true, CancellationToken.None);
         }
         catch (Exception) { Drop(c); }
         finally { Interlocked.Exchange(ref c.Busy, 0); }
@@ -239,7 +457,14 @@ public class WandKinect
 
     static void Drop(Client c) { lock (lk) clients.Remove(c); try { c.Ws.Abort(); } catch (Exception) { } }
 
-    // ---------- web server: the game page (fetched from the website) and the /kinect live feed ----------
+    // what the game asks for: "swap" (the next person becomes the wand player), "aim" (aim the Kinect at the player again)
+    public static void Command(string cmd)
+    {
+        if (cmd == "swap") swapReq = true;
+        else if (cmd == "aim") StartAim(20);
+    }
+
+    // ---------- web server: the game page and the /kinect live feed ----------
     static async Task Serve()
     {
         while (running)
@@ -266,6 +491,7 @@ public class WandKinect
                 {
                     WebSocketReceiveResult r = await c.Ws.ReceiveAsync(new ArraySegment<byte>(buf), CancellationToken.None);
                     if (r.MessageType == WebSocketMessageType.Close) break;
+                    if (r.MessageType == WebSocketMessageType.Text && r.Count < 64) Command(Encoding.UTF8.GetString(buf, 0, r.Count).Trim());
                 }
                 Drop(c);
                 return;
@@ -275,34 +501,63 @@ public class WandKinect
         catch (Exception ex) { LastError = ex.Message; try { ctx.Response.Abort(); } catch (Exception) { } }
     }
 
+    static readonly Dictionary<string, string> types = new Dictionary<string, string> {
+        { ".html", "text/html; charset=utf-8" }, { ".js", "text/javascript" }, { ".mjs", "text/javascript" }, { ".json", "application/json" },
+        { ".mp3", "audio/mpeg" }, { ".png", "image/png" }, { ".svg", "image/svg+xml" }, { ".wasm", "application/wasm" },
+        { ".txt", "text/plain; charset=utf-8" }, { ".zip", "application/zip" }, { ".css", "text/css" }, { ".webmanifest", "application/manifest+json" } };
+
+    static string CachePath(string path)
+    {
+        if (CacheDir.Length == 0) return null;
+        string p = path.EndsWith("/") ? path + "index.html" : path;
+        p = p.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+        foreach (char ch in Path.GetInvalidPathChars()) if (p.IndexOf(ch) >= 0) return null;
+        return Path.Combine(CacheDir, p);
+    }
+
+    // the game files: fetched fresh from the website when it answers, and kept on this PC for when it does not
     static void Proxy(HttpListenerContext ctx)
     {
         string path = ctx.Request.Url.AbsolutePath;
-        if (path.Contains("..")) { ctx.Response.StatusCode = 404; ctx.Response.Close(); return; }
+        if (path.Contains("..") || path.Contains("\\") || path.Contains(":")) { ctx.Response.StatusCode = 404; ctx.Response.Close(); return; }
+        string cache = CachePath(path);
+        byte[] body = null; int code = 0; string type = null;
         HttpWebRequest req = (HttpWebRequest)WebRequest.Create(Site + path);
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
         req.UserAgent = "wand-play-kinect-helper";
-        req.Timeout = 20000;
+        req.Timeout = 8000;
         HttpWebResponse resp = null;
         try { resp = (HttpWebResponse)req.GetResponse(); }
         catch (WebException we) { resp = we.Response as HttpWebResponse; }
-        byte[] body;
-        if (resp == null)
-        {
-            ctx.Response.StatusCode = 502; ctx.Response.ContentType = "text/plain; charset=utf-8";
-            body = Encoding.UTF8.GetBytes("The Kinect helper could not fetch the game from the internet. Check the PC's internet connection and reload.");
-        }
-        else
+        catch (Exception) { }
+        if (resp != null)
         {
             using (resp)
             using (Stream s = resp.GetResponseStream())
             using (MemoryStream ms = new MemoryStream())
             {
-                s.CopyTo(ms); body = ms.ToArray();
-                ctx.Response.StatusCode = (int)resp.StatusCode;
-                if (!string.IsNullOrEmpty(resp.ContentType)) ctx.Response.ContentType = resp.ContentType;
+                s.CopyTo(ms); body = ms.ToArray(); code = (int)resp.StatusCode; type = resp.ContentType;
+            }
+            online = code < 500;
+            if (code == 200 && cache != null)
+            {
+                try { Directory.CreateDirectory(Path.GetDirectoryName(cache)); File.WriteAllBytes(cache, body); } catch (Exception) { }
             }
         }
+        else online = false;
+        if ((resp == null || code >= 500) && cache != null && File.Exists(cache))
+        {
+            body = File.ReadAllBytes(cache); code = 200;
+            string ext = Path.GetExtension(cache).ToLowerInvariant();
+            type = types.ContainsKey(ext) ? types[ext] : "application/octet-stream";
+        }
+        if (body == null)
+        {
+            code = 502; type = "text/plain; charset=utf-8";
+            body = Encoding.UTF8.GetBytes("The Kinect helper could not fetch the game from the internet, and has no saved copy yet. Connect the PC to the internet once and reload.");
+        }
+        ctx.Response.StatusCode = code;
+        if (!string.IsNullOrEmpty(type)) ctx.Response.ContentType = type;
         ctx.Response.AddHeader("Cache-Control", "no-cache");
         ctx.Response.ContentLength64 = body.Length;
         ctx.Response.OutputStream.Write(body, 0, body.Length);
@@ -318,26 +573,44 @@ Add-Type -TypeDefinition $src -ReferencedAssemblies @($dll)
 [WandKinect]::Flip = [bool]$Flip
 [WandKinect]::FixedGain = $Gain
 [WandKinect]::Tilt = $Tilt
+[WandKinect]::AutoTilt = -not $NoAutoTilt
+[WandKinect]::Lock = -not $NoLock
+[WandKinect]::CacheDir = Join-Path ${env:LOCALAPPDATA} 'WandPlayKinect\game'
 
 if ($Lan) {
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   if (-not $admin) { Write-Host 'For the iPad, right-click start-kinect-ipad.bat and choose "Run as administrator".' -ForegroundColor Red; exit 1 }
   try { netsh advfirewall firewall delete rule name="Wand Play Kinect" | Out-Null } catch {}
-  netsh advfirewall firewall add rule name="Wand Play Kinect" dir=in action=allow protocol=TCP localport=$Port | Out-Null
+  # only devices on this home network (not the internet) may connect
+  netsh advfirewall firewall add rule name="Wand Play Kinect" dir=in action=allow protocol=TCP localport=$Port remoteip=localsubnet | Out-Null
 }
 
 $err = [WandKinect]::Start()
 if ($err) { Write-Host $err -ForegroundColor Red; exit 1 }
 
+$url = "http://localhost:$Port/?kinect=1"
 Write-Host ''
 Write-Host 'Kinect helper running.' -ForegroundColor Green
-Write-Host "  On this PC: open Chrome or Edge at  http://localhost:$Port/?kinect=1"
+Write-Host "  On this PC: open Chrome or Edge at  $url"
 if ($Lan) {
   $ips = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -ExpandProperty IPAddress
   foreach ($ip in $ips) { Write-Host "  On the iPad (same Wi-Fi): open Safari at  http://${ip}:$Port/?kinect=1" }
 }
 Write-Host '  Keep this window open while playing. Press Ctrl+C (or close the window) to stop.'
 Write-Host ''
+
+if ($Open) {
+  # its own browser window, full screen, sound allowed without a click (press Alt+F4 to close it)
+  $prof = Join-Path ${env:LOCALAPPDATA} 'WandPlayKinect\browser'
+  $exe = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
+           "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+           "${env:LOCALAPPDATA}\Google\Chrome\Application\chrome.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+  if ($exe) {
+    Start-Process -FilePath $exe -ArgumentList @("--app=$url", '--start-fullscreen', "--user-data-dir=`"$prof`"",
+      '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--disable-features=Translate')
+  } else { Start-Process $url }
+}
+
 try {
   while ($true) { Start-Sleep -Seconds 2; Write-Host ("`r" + [WandKinect]::Status() + '        ') -NoNewline }
 } finally {

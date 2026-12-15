@@ -1,45 +1,77 @@
 WAND PLAY WITH AN XBOX 360 KINECT (Windows PC)
 ================================================
+Full guide with pictures: https://critt12.github.io/wand-play/kinect/
 
 The Kinect lights the room with its own invisible infrared light, so the wand's
-reflective tip shines for it without any lamp. Its body tracking finds the arm
-holding the wand. This helper passes both to the game.
+reflective tip shines for it in any room light, even in the dark. Its depth
+camera knows who is a person and how far away, and its body tracking finds the
+arm holding the wand. This helper passes all of it to the game, live. Nothing
+from the Kinect is ever saved.
+
+WHAT YOU NEED
+- Xbox 360 Kinect (model 1414 or 1473)
+- Xbox 360 Kinect power adapter: 12V 1.08A, with a USB plug and a wall plug
+- A Windows 10 or 11 PC with a free USB port on the back
+- Edge or Chrome (Edge comes with Windows)
+- Best: the PC connected to the TV by HDMI, the Kinect on top of or under the TV
 
 ONE-TIME SETUP
 1. Leave the Kinect UNPLUGGED for now.
-2. Install "Kinect for Windows SDK v1.8" from Microsoft's website
-   (the SDK, not only the "Runtime": the Xbox 360 Kinect needs the full SDK).
-3. Restart the PC.
-4. Plug the Kinect into its adapter, the adapter's power plug into the wall,
-   and the adapter's USB plug into the PC. Windows installs the drivers
-   (the Kinect's green light comes on when it is ready).
-5. Put this folder somewhere handy (for example the Desktop).
+2. Install "Kinect for Windows SDK v1.8" (KinectSDK-v1.8-Setup.exe):
+   https://www.microsoft.com/en-us/download/details.aspx?id=40278
+   Restart the PC.
+3. Plug the adapter's power brick into the wall, the Kinect into the adapter,
+   and the adapter's USB plug into a USB port on the BACK of the PC (not a hub).
+   Wait a minute while Windows sets up the drivers.
+4. Unzip this folder somewhere easy (for example the Desktop).
+5. Double-click check-kinect.bat. It checks everything and says what to fix.
+   (On Windows 11, see "IF THE KINECT IS NOT FOUND" below.)
 
-PLAYING ON THE PC (TV or monitor)
-1. Double-click start-kinect.bat. A black window opens and says "Kinect helper running".
-   If Windows warns about the file, choose "More info" then "Run anyway" (or "Run").
-2. Open Chrome or Edge at:   http://localhost:8080/?kinect=1
-3. Tap the star to start. Keep the black window open while playing.
+PLAY
+1. Double-click "Play Wand Play.bat". A helper window opens (keep it open) and
+   the game opens full screen. If Windows asks about the firewall, click Allow.
+2. Tap the star to start. The Kinect aims itself at the player in the first
+   few seconds (you will hear the motor).
+3. Alt+F4 closes the game. Close the helper window to stop the Kinect.
+   On the iPad instead: right-click start-kinect-ipad.bat > Run as administrator,
+   then open the address it shows in Safari (same Wi-Fi).
 
-PLAYING ON THE IPAD (game on the iPad, Kinect on the PC, same Wi-Fi)
-1. Right-click start-kinect-ipad.bat and choose "Run as administrator".
-2. The window shows an address like  http://192.168.1.20:8080/?kinect=1
-   Open exactly that in Safari on the iPad.
-   (If Windows asks whether to allow access on networks, allow private networks.)
+WHERE TO PUT IT
+- Kinect centred on the TV, 0.6 to 1.8 m (2 to 6 ft) off the floor, level.
+- Player stands 1.5 to 3 m (5 to 10 ft) away: a child at about 2 m (6-7 ft).
+- Clear floor between them. Nothing shiny (mirrors, glass doors) behind the player.
+- Sunlight blinds the Kinect's infrared: close curtains on sunny windows in view.
+  Old-style hot bulbs and halogens do too; LED bulbs are fine.
 
-WHERE TO PUT THE KINECT
-- Below or above the screen, facing the player, about 0.6 to 1.8 m (2 to 6 ft) off the floor.
-- The player stands 1.2 to 3.5 m (4 to 11 ft) away, whole body in view.
-- Sunlight through a window floods infrared: close the curtains on that side if tracking is poor.
+BODY MOVES (all games except letters and goodnight)
+- Jump: the scene's big wave spell
+- Both hands up over the head: a circle spell and a star shower
+- Squat down low: a falling spell and bubbles
+Turn off with "Body moves" in the grown-up settings (hold the gear).
 
-IF SOMETHING IS OFF
-- Moving the wand right moves the star left: open the game's settings (round button,
-  hold it) and switch "Mirror".
-- The settings panel shows "Kinect: 30 fps, body tracked" when everything is working.
-- "No working Kinect found ... NotPowered": the adapter's power plug is not in the wall.
-- Picture too dark or too bright: start with a fixed brightness, for example
-  start-kinect.bat -Gain 0.3   (bigger number = brighter).
-- Tilt the Kinect's motor: start-kinect.bat -Tilt 10   (-27 to 27 degrees).
+GROWN-UP SETTINGS (hold the gear) in Kinect mode
+- Body moves on/off
+- Switch wand player: when the Kinect follows the wrong person
+- Aim the Kinect: re-aims the motor at the player
+- Hands play: a raised free hand (or a second player's hands) also plays
+- Mirror: if moving right moves the magic left
 
-Nothing is saved and no picture leaves the PC. The helper only fetches the game's
-page from the website and serves it on this PC.
+IF THE KINECT IS NOT FOUND (mostly Windows 11)
+Run check-kinect.bat and follow it. In short, in this order:
+  a) Unplug USB and power for 10 s; power first, then USB into a back port.
+  b) Windows Security > Device security > Core isolation > Memory integrity:
+     Off, restart. (A security feature: turn it back on if you stop using it.)
+  c) Device Manager > View > Show hidden devices: uninstall all Kinect entries
+     (delete driver), uninstall the SDK, restart, reinstall the SDK, restart.
+Green light on the Kinect blinking but never steady = no driver yet.
+
+OPTIONS (add after the .bat name in a command window, or edit the .bat)
+  -Port 8090     use another port if 8080 is taken
+  -Flip          mirror left/right
+  -Gain 0.3      fixed infrared brightness instead of automatic
+  -Tilt 10       set the motor angle (-27 to 27) and leave it there
+  -NoAutoTilt    never move the motor
+  -NoLock        let the Kinect choose who to track by itself
+
+The helper keeps a copy of the game files on this PC
+(%LOCALAPPDATA%\WandPlayKinect) so the game still starts without internet.
