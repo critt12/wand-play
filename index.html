@@ -42,6 +42,16 @@ canvas#c{position:fixed;inset:0;display:block}
 #gear svg{width:24px;height:24px;opacity:.75}
 #panel{position:fixed;inset:0;z-index:7;background:rgba(10,8,30,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(env(safe-area-inset-top) + 12px) 12px 24px}
 #panel[hidden]{display:none}
+#kinCheck{position:fixed;inset:0;z-index:9;background:#0d0b1c;color:#fff;display:flex;flex-wrap:wrap;gap:14px;padding:calc(env(safe-area-inset-top) + 12px) 14px 14px;overflow:auto;font:14px/1.45 -apple-system,system-ui,sans-serif}
+#kinCheck[hidden]{display:none}
+#kcCv{flex:1 1 520px;max-width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;align-self:flex-start}
+#kcSide{flex:1 1 300px;min-width:280px}
+#kcSide h4{margin:12px 0 4px;font-size:15px;color:#ffd23d}
+#kcInfo div{margin:3px 0}
+.kcBar{height:12px;background:#2c2848;border-radius:6px;position:relative;margin:2px 0 8px}
+.kcBar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:#5ad1ff}
+.kcBar b{position:absolute;top:-3px;bottom:-3px;width:3px;background:#ffd23d}
+#kcClose{font-size:17px;min-height:48px;border-radius:12px;border:0;background:#ffc83d;font-weight:700;padding:0 22px;margin-top:10px}
 .card{background:#fffdf7;color:#1d1b2e;border-radius:20px;max-width:640px;width:100%;padding:18px 20px 24px;box-shadow:0 10px 40px rgba(0,0,0,.4);-webkit-user-select:text;user-select:text}
 .card h2{margin:0 0 10px;font-size:24px}
 .card h3{margin:20px 0 8px;font-size:17px}
@@ -92,6 +102,9 @@ canvas#c{position:fixed;inset:0;display:block}
 <label>Notes (lamps, sunlight, anything odd):<input id="rcN" type="text" autocomplete="off"></label>
 <div class="row"><button id="rcGo" type="button">⏺ Start recording</button><button id="rcCancel" type="button">Cancel</button></div><p class="rnote" id="rcMsg"></p>
 <p class="rnote">Starting a new test replaces the last saved one. The recorder switches itself off after 2027-01-31.</p></div></div>
+<div id="kinCheck" hidden><canvas id="kcCv" width="640" height="480"></canvas><div id="kcSide"><div id="kcInfo"></div>
+ <p style="color:#bdb6e0">Blue outline = the player (from depth). Orange = the skeleton the Kinect tracks. Dashed circles = how far a wand can reach from each hand: a bright spot outside every circle is ignored. Green ring = the wand tip. Red = bright spots ignored. Nothing here is a camera picture, and nothing is saved.<br>If something looks wrong, take a photo of this screen and send it.</p>
+ <button id="kcClose" type="button">Close</button></div></div>
 <div id="panel" hidden>
  <div class="card">
   <button class="big" id="resume">▶ Back to play</button>
@@ -115,6 +128,7 @@ canvas#c{position:fixed;inset:0;display:block}
    <button class="tg" data-k="kbody">🕺 Body moves</button>
    <button id="kinSwap" type="button">🔁 Switch wand player</button>
    <button id="kinAim" type="button">🎯 Aim the Kinect</button>
+   <button id="kinCheckB" type="button">🔍 Kinect check</button>
   </div>
   <h3>Game</h3>
   <div class="seg" data-k="mode"><button data-v="letters">🔤 Letters + play</button><button data-v="free">🎈 Free play</button></div>
@@ -165,7 +179,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v38';
+const VER='v39';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -501,7 +515,8 @@ function kinStream(){
     open();}
   const st=KN.cv.captureStream(30),tr=st.getVideoTracks()[0];
   tr.getSettings=()=>({width:320,height:240,frameRate:30,facingMode:'user'});tr.getCapabilities=()=>({});return st;}
-function kinStat(){if(!KIN)return '';if(!KN.ws||KN.ws.readyState!==1)return ' · Kinect: '+(KN.err||'connecting to the helper…');
+function kinStat(){if(!KIN)return '';if(KN.m&&KN.m.demo&&KN.ws&&KN.ws.readyState===1)return ' · DEMO: a pretend Kinect (no real sensor)'+kinStat2();return kinStat2();}
+function kinStat2(){if(!KN.ws||KN.ws.readyState!==1)return ' · Kinect: '+(KN.err||'connecting to the helper…');
   return ' · Kinect: '+Math.round(KN.fps)+' fps'+(KN.frames?'':' (no picture yet: is the Kinect plugged in and powered?)')+(KN.body?', player tracked ✓':', no player tracked')+kinHint();}
 /* ---------- v38: the rest of the Kinect system ----------
    The helper also sends: who is a person (from depth: a clean body outline), a second player, how far away the player
@@ -535,6 +550,7 @@ function kinMoves(j,id,now){if(S.kbody===false)return;const g=k=>j[k]&&j[k][3]>0
   const dt=Math.max(1,now-B.last),vy=(hip[5]-B.lastY)/dt*1000;B.last=now;B.lastY=hip[5];B.n++;
   const rise=hip[5]-B.hipY,feet=ank!=null&&B.floor!=null?ank-B.floor:null;
   const jump=rise>0.08&&(feet==null||feet>0.05),up=hL&&hR&&hL[5]>head[5]+0.05&&hR[5]>head[5]+0.05,squat=leg!=null&&B.leg>0.25&&leg<0.62*B.leg;
+  B.rise=rise;B.feet=feet;B.upM=hL&&hR?Math.min(hL[5],hR[5])-head[5]:null;B.legR=leg!=null&&B.leg>0.25?leg/B.leg:null;   // v39: shown on the Kinect check screen
   // the standing levels follow the player slowly, and only while they are not doing a move
   if(!jump&&!squat&&Math.abs(vy)<0.4){B.hipY+=(hip[5]-B.hipY)*0.08;if(ank!=null)B.floor=B.floor==null?ank:B.floor+(ank-B.floor)*0.08;if(leg!=null)B.leg+=(leg-B.leg)*(leg>B.leg?0.15:0.01);}
   if(B.n<30)return;   // about a second to learn how the player stands
@@ -558,6 +574,47 @@ function kinHands(){const life=400,used=[false,false];
     for(const q of L.slice(0,2)){const p=camToScreen({x:q[0],y:q[1]});let k=-1,bd=1e9;for(let i=0;i<2;i++){if(used[i])continue;const w=handWands[i];const dd=w.active?dist(w.x,w.y,p.x,p.y):1e6+i;if(dd<bd){bd=dd;k=i;}}
       used[k]=true;const w=handWands[k];if(!w.active){w.fx.reset();w.fy.reset();}wandSeen(w,w.fx.f(p.x,NOW),w.fy.f(p.y,NOW));}}
   for(const w of handWands)if(w.active&&NOW-w.last>life)w.active=false;}
+/* ---------- v39: Kinect check screen (grown-ups): what the system sees and decides, live. Outline and skeleton only: no camera picture ---------- */
+const KC={trail:[],at:0};
+const KBONES=[['Head','ShoulderCenter'],['ShoulderCenter','ShoulderLeft'],['ShoulderCenter','ShoulderRight'],['ShoulderLeft','ElbowLeft'],['ElbowLeft','WristLeft'],['WristLeft','HandLeft'],
+  ['ShoulderRight','ElbowRight'],['ElbowRight','WristRight'],['WristRight','HandRight'],['ShoulderCenter','Spine'],['Spine','HipCenter'],['HipCenter','HipLeft'],['HipCenter','HipRight'],
+  ['HipLeft','KneeLeft'],['KneeLeft','AnkleLeft'],['HipRight','KneeRight'],['KneeRight','AnkleRight']];
+function kinCheck(){const c=$('kcCv'),x=c.getContext('2d'),Wc=640,Hc=480,now=performance.now(),m=KN.m,fresh=m&&now-KN.mAt<1000;
+  x.setTransform(1,0,0,1,0,0);x.fillStyle='#000';x.fillRect(0,0,Wc,Hc);if(S.mirror){x.translate(Wc,0);x.scale(-1,1);}
+  // the player outline from depth
+  if(AI.mask&&now-AI.maskT<1000){const im=KC.im||(KC.im=x.createImageData(160,120)),d=im.data,mk=AI.mask;for(let i=0,j=0;i<19200;i++,j+=4){const v=mk[i];d[j]=v===255?40:v?70:0;d[j+1]=v===255?90:v?70:0;d[j+2]=v===255?170:v?80:0;d[j+3]=255;}
+    const tc=KC.tc||(KC.tc=document.createElement('canvas'));tc.width=160;tc.height=120;tc.getContext('2d').putImageData(im,0,0);x.imageSmoothingEnabled=true;x.drawImage(tc,0,0,Wc,Hc);}
+  // reach circles
+  if(fresh)for(const j of [KN.j,KN.j2])if(j)for(const k of ['HandLeft','HandRight']){const q=j[k];if(!q||!q[3]||q[2]<=0.4)continue;x.setLineDash([6,6]);x.strokeStyle='rgba(255,255,255,.45)';x.lineWidth=1.5;x.beginPath();x.arc(q[0]*Wc,q[1]*Hc,Math.max(25,285*0.6/q[2])*2,0,TAU);x.stroke();x.setLineDash([]);}
+  // skeletons
+  if(fresh)[[KN.j,'#ff9a3d'],[KN.j2,'#9a94b8']].forEach(([j,col])=>{if(!j)return;x.strokeStyle=col;x.lineWidth=5;x.lineCap='round';
+    for(const [a,b] of KBONES){const p=j[a],q=j[b];if(!p||!q||!p[3]||!q[3])continue;x.globalAlpha=p[3]===2&&q[3]===2?1:0.45;x.beginPath();x.moveTo(p[0]*Wc,p[1]*Hc);x.lineTo(q[0]*Wc,q[1]*Hc);x.stroke();}
+    x.globalAlpha=1;const h=j.Head;if(h&&h[3]){x.fillStyle=col;x.beginPath();x.arc(h[0]*Wc,h[1]*Hc,12,0,TAU);x.fill();}});
+  // bright spots: ignored (red), lamps learned (x), the tip (green ring) and its trail
+  const k2=Wc/T.w;for(const b of T.blobsDbg||[]){x.strokeStyle=b.out?'#ff4b5c':'#ffd23d';x.lineWidth=2;x.beginPath();x.arc(b.x*k2,b.y*k2,Math.max(5,Math.sqrt(b.n)*k2),0,TAU);x.stroke();}
+  for(const q of T.bans||[]){x.strokeStyle='#ff4b5c';x.lineWidth=3;x.beginPath();x.moveTo(q.x*k2-8,q.y*k2-8);x.lineTo(q.x*k2+8,q.y*k2+8);x.moveTo(q.x*k2+8,q.y*k2-8);x.lineTo(q.x*k2-8,q.y*k2+8);x.stroke();}
+  if(T.res&&FU.src==='tip'&&NOW-FU.tipAt<200){KC.trail.push([T.res.x*Wc,T.res.y*Hc,now]);}while(KC.trail.length&&now-KC.trail[0][2]>1500)KC.trail.shift();
+  x.strokeStyle='rgba(90,255,140,.6)';x.lineWidth=3;x.beginPath();KC.trail.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke();
+  if(T.res&&FU.src==='tip'){x.strokeStyle='#5aff8c';x.lineWidth=3;x.beginPath();x.arc(T.res.x*Wc,T.res.y*Hc,14,0,TAU);x.stroke();}
+  else if(FU.pred&&FU.src){x.strokeStyle='#ffd23d';x.lineWidth=3;const p=FU.pred;x.beginPath();x.moveTo(p.x*k2-9,p.y*k2-9);x.lineTo(p.x*k2+9,p.y*k2+9);x.moveTo(p.x*k2+9,p.y*k2-9);x.lineTo(p.x*k2-9,p.y*k2+9);x.stroke();}
+  // the words, a few times a second
+  if(now-KC.at<250)return;KC.at=now;
+  const B=KN.bm,cm=v=>v==null?'–':Math.round(v*100)+' cm',bar=(v,mn,mx,th)=>{const f=v==null?0:clamp((v-mn)/(mx-mn),0,1),t=clamp((th-mn)/(mx-mn),0,1);return `<div class="kcBar"><i style="width:${f*100}%;background:${v!=null&&v>=th?'#5aff8c':'#5ad1ff'}"></i><b style="left:${t*100}%"></b></div>`;};
+  const bl=(T.blobsDbg||[]),ign=bl.filter(b=>b.out).length,cl=m&&m.clip||'',ok=s=>`<span style="color:#5aff8c">${s}</span>`,no=s=>`<span style="color:#ff8a8a">${s}</span>`;
+  const conn=!KN.ws||KN.ws.readyState!==1?no(KN.err||'not connected to the helper'):!fresh?no('connected, but nothing from the Kinect'):ok(`connected · ${Math.round(KN.fps)} fps`)+(m.demo?' · <b style="color:#ffd23d">DEMO: pretend Kinect</b>':'');
+  let h=`<h4>Helper</h4><div>${conn}</div>`;
+  if(fresh){h+=`<h4>Player</h4><div>${m.j?ok('tracked'):no(m.n?'someone there, not tracked yet':'nobody seen')} · people seen: ${m.n|0}</div>`+
+    (m.j?`<div>Distance: ${m.z.toFixed(2)} m (${(m.z*3.28).toFixed(1)} ft) ${m.z<1.1?no('too close'):m.z>3.6?no('far'):ok('good')}</div><div>Cut off at: ${cl?no(cl.replace('T','top ').replace('B','bottom ').replace('L','left ').replace('R','right ')):ok('nothing')}</div>`:'')+
+    `<div>Motor tilt: ${m.tilt}°${m.aim?' (aiming…)':''}${m.mv?' (moving)':''} · Sunlight: ${m.sun>0.02?no((m.sun*100).toFixed(1)+'% (too much)'):ok((m.sun*100).toFixed(1)+'%')}</div>`;}
+  h+=`<h4>Wand</h4><div>Following: ${FU.src==='tip'?ok('the tip'):FU.src==='hand'?'the wand hand (tip not seen)':FU.src==='stick'?'the wand stick':no('nothing yet')}${FU.hand&&FU.hand.side?' · wand hand: '+(FU.hand.side==='L'?'left':'right'):''}</div>`+
+    `<div>Bright spots: ${bl.length} · ignored: ${ign} · lamps learned: ${(T.bans||[]).length}${T.trk?' · tip size '+T.trk.n+' px':''}</div>`;
+  h+=`<h4>Body moves ${S.kbody===false?'(turned off)':''}</h4>`;
+  if(!B)h+='<div>waiting for the player</div>';else if(B.n<30)h+='<div>learning how the player stands…</div>';
+  else h+=`<div>Jump: hips up ${cm(B.rise)} (needs 8)</div>${bar(B.rise,-0.1,0.3,0.08)}<div>Hands over head: ${B.upM==null?'–':cm(B.upM)} (needs 5)</div>${bar(B.upM,-0.6,0.3,0.05)}`+
+    `<div>Squat: legs at ${B.legR==null?'–':Math.round(B.legR*100)+'%'} of standing (needs under 62%)</div>${bar(B.legR==null?null:1-B.legR,0,0.7,0.38)}`;
+  if(KN.lastMove)h+=`<div>Last move: <b>${{jump:'jump',up:'hands up',squat:'squat'}[KN.lastMove.move]}</b>, ${Math.round((now-KN.lastMove.at)/1000)} s ago</div>`;
+  const hint=kinHint();if(hint)h+=`<h4>Advice</h4><div>${hint.replace(/^ · /,'').split(' · ').join('<br>')}</div>`;
+  $('kcInfo').innerHTML=h;}
 async function camStart(){
   camStop();const gen=++camGen;$('camBtn').style.display='none';
   if(KIN){const st=kinStream();T.starting=performance.now();T.stuckSaid=0;camGo(st);return;}
@@ -2082,7 +2139,7 @@ $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters
 $('voiceTest').onclick=()=>{audioInit();clipPreload();const sp=S.speech;S.speech=true;say('Hi friend! Wave your magic wand, and let\'s make some magic!');S.speech=sp;};
 $('camRestart').onclick=()=>{S.useCam=true;save();camStart();syncPanel();};
 $('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();syncPanel();};
-if(KIN){$('kinRow').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
+if(KIN){$('kinRow').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinCheckB').onclick=()=>{$('kinCheck').hidden=false;KC.trail=[];};$('kcClose').onclick=()=>{$('kinCheck').hidden=true;};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
 $('ignore').onclick=ignoreNow;$('clearIgnore').onclick=()=>T.mask.fill(0);
 $('resetFriends').onclick=()=>{S.stars=0;S.friends=0;S.letter=0;S.lettersDone=0;save();syncPanel();};
 function syncPanel(){
@@ -2127,6 +2184,7 @@ function frameBody(){
   try{autoThr(dt);}catch(e){AI.err=e.message;}
   const p2=performance.now();
   if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=KIN?(`Kinect mode · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick':FU.src==='hand'?'following the wand hand from body tracking (tip not seen: point the tip toward the Kinect)':'wand not seen yet: point the tip toward the Kinect'}`+kinStat()):!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}, ${T.fps|0} fps) · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick ✓ (a light right beside the camera makes the tip glow for even better aim)':FU.src==='hand'?'following the wand hand (tip not seen: it needs a light right beside the camera)':'wand not seen. The tip only shows up with a light right beside the camera.'}`+lightHint();$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
+  if(KIN&&!$('kinCheck').hidden)try{kinCheck();}catch(e){AI.err='check: '+e.message;}
   if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
   if(!paused){
     time+=dt;sessionT+=dt;

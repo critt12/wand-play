@@ -15,14 +15,15 @@
 #          -Flip (mirror the picture left-right)  -Gain 0.3 (fixed infrared brightness instead of automatic)
 #          -Tilt 10 (set the Kinect's motor to this angle, -27 to 27, and leave it there; turns off automatic aiming)
 #          -NoAutoTilt (never move the motor)  -NoLock (let the Kinect pick who to track, as it does by itself)
+#          -Demo (a pretend Kinect: tries everything except the sensor itself, no Kinect or Kinect software needed)
 
 param([int]$Port = 8080, [switch]$Lan, [switch]$Open, [switch]$Flip, [double]$Gain = 0, [int]$Tilt = 999,
-      [switch]$NoAutoTilt, [switch]$NoLock)
+      [switch]$NoAutoTilt, [switch]$NoLock, [switch]$Demo)
 
 $ErrorActionPreference = 'Stop'
 $Host.UI.RawUI.WindowTitle = 'Wand Play - Kinect helper (keep this open while playing)'
 $dll = Join-Path ${env:ProgramFiles} 'Microsoft SDKs\Kinect\v1.8\Assemblies\Microsoft.Kinect.dll'
-if (-not (Test-Path $dll)) {
+if (-not $Demo -and -not (Test-Path $dll)) {
   Write-Host ''
   Write-Host 'The Kinect for Windows SDK v1.8 is not installed.' -ForegroundColor Red
   Write-Host 'Install "Kinect for Windows SDK v1.8" from Microsoft (the SDK, not only the Runtime),'
@@ -53,6 +54,7 @@ public class WandKinect
     public static int Tilt = 999;
     public static bool AutoTilt = true;
     public static bool Lock = true;
+    public static bool Demo = false;
 
     class Client { public WebSocket Ws; public int Busy; }
 
@@ -150,7 +152,7 @@ public class WandKinect
         int n; lock (lk) n = clients.Count;
         string st = sensor == null ? "" : sensor.Status == KinectStatus.Connected ? "" : " | KINECT: " + Explain(sensor.Status);
         return string.Format(CultureInfo.InvariantCulture,
-            "infrared {0} fps | player {1} | people seen {2} | tilt {3} | games connected {4} | gain {5:0.00}{6}{7}{8}{9}",
+            (Demo ? "DEMO (pretend Kinect) | " : "") + "infrared {0} fps | player {1} | people seen {2} | tilt {3} | games connected {4} | gain {5:0.00}{6}{7}{8}{9}",
             irRate, bodyNow ? "tracked" : "not seen", people, tiltNow, n, gain,
             sun > 0.02 ? " | STRONG SUNLIGHT OR A HOT LAMP IN VIEW" : "", online ? "" : " | offline: using the saved game",
             st, LastError.Length > 0 ? " | last error: " + LastError : "");
@@ -341,6 +343,7 @@ public class WandKinect
         var sb = new StringBuilder("{\"t\":" + t);
         sb.Append(",\"id\":").Append(best != null ? best.TrackingId : 0).Append(",\"n\":").Append(people).Append(",\"tilt\":").Append(tiltNow);
         sb.Append(",\"sun\":").Append(sun.ToString("0.0000", CultureInfo.InvariantCulture));
+        if (Demo) sb.Append(",\"demo\":1");
         sb.Append(",\"aim\":").Append(DateTime.Now < aimUntil ? 1 : 0).Append(",\"mv\":").Append(tilting ? 1 : 0);
         if (best != null)
         {
@@ -473,7 +476,7 @@ public class WandKinect
             try { ctx = await listener.GetContextAsync(); }
             catch (Exception) { break; }
             HttpListenerContext cx = ctx;
-            Task.Run(() => Handle(cx));
+            Task handler = Task.Run(() => Handle(cx));   // each request on its own (not awaited on purpose)
         }
     }
 
@@ -566,8 +569,119 @@ public class WandKinect
 }
 '@
 
+$fake = @'
+// ---------- DEMO ONLY: a pretend Kinect (used with -Demo, so everything but the sensor can be tried without one) ----------
+// A pretend player waves a wand in front of a pretend room with one hot lamp, and jumps, raises both hands and squats in turn.
+namespace Microsoft.Kinect {
+public enum KinectStatus { Undefined, Disconnected, Connected, Initializing, Error, NotPowered, NotReady, DeviceNotGenuine, DeviceNotSupported, InsufficientBandwidth }
+public enum ColorImageFormat { Undefined, RgbResolution640x480Fps30, InfraredResolution640x480Fps30 }
+public enum DepthImageFormat { Undefined, Resolution640x480Fps30, Resolution320x240Fps30, Resolution80x60Fps30 }
+public enum SkeletonTrackingState { NotTracked, PositionOnly, Tracked }
+public enum JointTrackingState { NotTracked, Inferred, Tracked }
+[Flags] public enum FrameEdges { None = 0, Right = 1, Left = 2, Top = 4, Bottom = 8 }
+public enum JointType { HipCenter, Spine, ShoulderCenter, Head, ShoulderLeft, ElbowLeft, WristLeft, HandLeft, ShoulderRight, ElbowRight, WristRight, HandRight, HipLeft, KneeLeft, AnkleLeft, FootLeft, HipRight, KneeRight, AnkleRight, FootRight }
+public struct SkeletonPoint { public float X { get; set; } public float Y { get; set; } public float Z { get; set; } }
+public struct DepthImagePoint { public int X { get; set; } public int Y { get; set; } public int Depth { get; set; } }
+public struct DepthImagePixel { public short PlayerIndex { get; set; } public short Depth { get; set; } }
+public struct TransformSmoothParameters { public float Smoothing { get; set; } public float Correction { get; set; } public float Prediction { get; set; } public float JitterRadius { get; set; } public float MaxDeviationRadius { get; set; } }
+public struct Joint { public JointType JointType { get; set; } public SkeletonPoint Position { get; set; } public JointTrackingState TrackingState { get; set; } }
+public class JointCollection { internal Dictionary<JointType, Joint> d = new Dictionary<JointType, Joint>(); public Joint this[JointType t] { get { Joint j; return d.TryGetValue(t, out j) ? j : new Joint { JointType = t }; } } }
+public class Skeleton { public SkeletonTrackingState TrackingState { get; set; } public int TrackingId { get; set; } public SkeletonPoint Position { get; set; } public JointCollection Joints { get; set; } public FrameEdges ClippedEdges { get; set; } }
+public class ColorImageStream { public void Enable(ColorImageFormat f) { } }
+public class DepthImageStream { public void Enable(DepthImageFormat f) { } }
+public class SkeletonStream {
+  public void Enable() { } public void Enable(TransformSmoothParameters p) { Smoothed = true; } public bool Smoothed;
+  public int FrameSkeletonArrayLength { get { return 6; } } public bool AppChoosesSkeletons { get; set; }
+  public int[] Chosen = new int[0]; public int ChooseCalls;
+  public void ChooseSkeletons() { Chosen = new int[0]; ChooseCalls++; }
+  public void ChooseSkeletons(int a) { Chosen = new[] { a }; ChooseCalls++; }
+  public void ChooseSkeletons(int a, int b) { Chosen = new[] { a, b }; ChooseCalls++; } }
+public class ColorImageFrame : IDisposable { internal byte[] px; public int PixelDataLength { get { return px.Length; } } public int Width { get { return 640; } } public int Height { get { return 480; } } public void CopyPixelDataTo(byte[] b) { Buffer.BlockCopy(px, 0, b, 0, px.Length); } public void Dispose() { } }
+public class DepthImageFrame : IDisposable { internal DepthImagePixel[] px; public int PixelDataLength { get { return px.Length; } } public int Width { get { return 320; } } public int Height { get { return 240; } } public void CopyDepthImagePixelDataTo(DepthImagePixel[] b) { Array.Copy(px, b, px.Length); } public void Dispose() { } }
+public class SkeletonFrame : IDisposable { internal Skeleton[] s; public void CopySkeletonDataTo(Skeleton[] o) { Array.Copy(s, o, s.Length); } public void Dispose() { } }
+public class AllFramesReadyEventArgs : EventArgs { internal ColorImageFrame c; internal SkeletonFrame k; internal DepthImageFrame d;
+  public ColorImageFrame OpenColorImageFrame() { return c; } public SkeletonFrame OpenSkeletonFrame() { return k; } public DepthImageFrame OpenDepthImageFrame() { return d; } }
+public class CoordinateMapper {
+  public DepthImagePoint MapSkeletonPointToDepthPoint(SkeletonPoint p, DepthImageFormat f) { float z = Math.Max(0.3f, p.Z); return new DepthImagePoint { X = (int)Math.Round(160 + p.X * 285 / z), Y = (int)Math.Round(120 - p.Y * 285 / z), Depth = (int)(p.Z * 1000) }; } }
+public class KinectSensorCollection : System.Collections.ObjectModel.ReadOnlyCollection<KinectSensor> { public KinectSensorCollection(IList<KinectSensor> l) : base(l) { } }
+public class KinectSensor {
+  public static KinectSensorCollection KinectSensors = new KinectSensorCollection(new List<KinectSensor> { new KinectSensor() });
+  public KinectStatus Status { get { return KinectStatus.Connected; } }
+  public ColorImageStream ColorStream = new ColorImageStream(); public DepthImageStream DepthStream = new DepthImageStream(); public SkeletonStream SkeletonStream = new SkeletonStream();
+  public CoordinateMapper CoordinateMapper = new CoordinateMapper();
+  public static int Elev; public static int ElevSets;
+  public int ElevationAngle { get { return Elev; } set { Thread.Sleep(300); Elev = value; ElevSets++; } }
+  public event EventHandler<AllFramesReadyEventArgs> AllFramesReady;
+  Timer tm; int n; Random rnd = new Random(7);
+  public static double TruthX, TruthY;   // tip, in 320x240 picture pixels
+  public static string Move = "";        // which move the fake player is doing now
+  public void Start() { tm = new Timer(Tick, null, 0, 33); }
+  public void Stop() { if (tm != null) tm.Dispose(); }
+  public static bool Moves = true, Lamp = true, Two = false, Far = false, Hide = false;
+  static bool E(string k) { return k == "MOVES" ? Moves : k == "LAMP" ? Lamp : k == "TWO" ? Two : k == "FAR" ? Far : k == "HIDE" ? Hide : false; }
+  void Tick(object o) {
+    n++; double t = n / 30.0;
+    bool far = E("FAR"); double Z = far ? 3.2 : 2.0, sc = 2.0 / Z;
+    // motion picks: jump lifts the whole body, arms up puts both hands over the head, squat lowers the hips
+    double ph = t % 16; string mv = !E("MOVES") ? "" : ph >= 6 && ph < 6.5 ? "jump" : ph >= 10 && ph < 11.2 ? "up" : ph >= 14 && ph < 15.2 ? "squat" : "";
+    Move = mv;
+    double lift = mv == "jump" ? 25 * Math.Sin((ph - 6) / 0.5 * Math.PI) : 0, drop = mv == "squat" ? 28 : 0;
+    double cx = 200, top = 70 - lift + drop * 0.6;
+    Func<double, double> SX = x => cx + (x - 200) * sc, SY = y => 120 + (y - 120) * sc - lift * sc;
+    double hx = 150 + 50 * Math.Sin(t * 1.3), hy = 150 + 20 * Math.Sin(t * 2.6);   // right hand (picture pixels, 320x240, near player)
+    if (mv == "up") { hx = 180; hy = 40; }
+    double ex0 = (175 + hx) / 2 + 10, ey0 = (100 + hy) / 2 + 15, fa = Math.Atan2(hy - ey0, hx - ex0) - 0.3;
+    double tx = SX(hx + 45 * Math.Cos(fa)), ty = SY(hy + 45 * Math.Sin(fa));
+    TruthX = tx; TruthY = ty;
+    bool hide = E("HIDE") && (t % 4) > 3;
+    byte[] px = new byte[640 * 480 * 2];
+    var dp = new DepthImagePixel[320 * 240];
+    bool two = E("TWO"), lamp = E("LAMP");
+    for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) {
+      bool dot = ((x * 7 + y * 13) % 5) == 0;                                        // projector dot pattern
+      int v = dot ? 160 + rnd.Next(0, 3) * 40 : 60 + rnd.Next(0, 3) * 10;               // room (10-bit)
+      double bx = x / 2.0, by = y / 2.0;
+      int pl = 0;
+      if (Math.Abs(bx - SX(200)) < 40 * sc && by > SY(60) + drop * sc && by < SY(230)) { v = dot ? 420 + rnd.Next(0, 3) * 60 : 200; pl = 1; }   // body
+      if (two && Math.Abs(bx - 70) < 28 && by > 80 && by < 225) { v = dot ? 380 : 180; pl = 2; }
+      if (!hide && dot && (bx - tx) * (bx - tx) + (by - ty) * (by - ty) < (far ? 1.6 : 6)) v = 1023;   // reflective tip: only the dots light up
+      if (lamp && (bx - 270) * (bx - 270) + (by - 25) * (by - 25) < 10) v = 1023;                        // hot lamp: a solid bright disc
+      int w = v << 6; int i = 2 * (y * 640 + x); px[i] = (byte)(w & 255); px[i + 1] = (byte)(w >> 8);
+      if ((x & 1) == 0 && (y & 1) == 0) dp[(y / 2) * 320 + x / 2] = new DepthImagePixel { PlayerIndex = (short)pl, Depth = (short)(pl > 0 ? 2000 : 3500) };
+    }
+    var arr = new Skeleton[6];
+    arr[0] = MakeSk(101, Z, SX, SY, hx, hy, top, drop, mv);
+    if (two) { Func<double, double> SX2 = x => 70 + (x - 200) * 0.7, SY2 = y => 120 + (y - 120) * 0.75; arr[1] = MakeSk(202, 2.6, SX2, SY2, 238, 185, 70, 0, ""); arr[1].Position = new SkeletonPoint { X = -1.0f, Y = 0, Z = 2.6f }; }
+    // the Kinect only fully tracks the people the app chose (when it chooses); the rest are position only
+    var ss = SkeletonStream;
+    for (int k = 0; k < 6; k++) { var s = arr[k]; if (s == null) continue;
+      if (ss.AppChoosesSkeletons && Array.IndexOf(ss.Chosen, s.TrackingId) < 0) s.TrackingState = SkeletonTrackingState.PositionOnly; }
+    var h = AllFramesReady; if (h != null) h(this, new AllFramesReadyEventArgs { c = new ColorImageFrame { px = px }, k = new SkeletonFrame { s = arr }, d = new DepthImageFrame { px = dp } });
+  }
+  static Skeleton MakeSk(int id, double Z, Func<double, double> SX, Func<double, double> SY, double hx, double hy, double top, double drop, string mv) {
+    var sk = new Skeleton { TrackingState = SkeletonTrackingState.Tracked, TrackingId = id, Position = new SkeletonPoint { X = (float)((SX(200) - 160) * Z / 285), Y = 0, Z = (float)Z }, Joints = new JointCollection() };
+    Action<JointType, double, double> J = (jt, x, y) => sk.Joints.d[jt] = new Joint { JointType = jt, Position = new SkeletonPoint { X = (float)((SX(x) - 160) * Z / 285), Y = (float)((120 - SY(y)) * Z / 285), Z = (float)Z }, TrackingState = JointTrackingState.Tracked };
+    double d6 = drop * 0.6;
+    J(JointType.Head, 200, 70 + d6); J(JointType.ShoulderCenter, 200, 98 + d6); J(JointType.ShoulderLeft, 225, 100 + d6); J(JointType.ShoulderRight, 175, 100 + d6);
+    J(JointType.Spine, 200, 140 + d6); J(JointType.HipCenter, 200, 172 + drop);
+    if (mv == "up") { J(JointType.ElbowLeft, 228, 70); J(JointType.WristLeft, 224, 48); J(JointType.HandLeft, 222, 40); }
+    else { J(JointType.ElbowLeft, 235, 140 + d6); J(JointType.WristLeft, 238, 175 + d6); J(JointType.HandLeft, 238, 185 + d6); }
+    double ex = (175 + hx) / 2 + 10, ey = (100 + d6 + hy) / 2 + 15; J(JointType.ElbowRight, ex, ey);
+    double fx = hx - ex, fy = hy - ey, fl = Math.Sqrt(fx * fx + fy * fy); J(JointType.WristRight, hx - fx / fl * 6, hy - fy / fl * 6); J(JointType.HandRight, hx, hy);
+    J(JointType.HipLeft, 215, 175 + drop); J(JointType.HipRight, 185, 175 + drop); J(JointType.KneeLeft, 215 + drop * 0.5, 205 + drop * 0.4); J(JointType.KneeRight, 185 - drop * 0.5, 205 + drop * 0.4);
+    J(JointType.AnkleLeft, 215, 228); J(JointType.AnkleRight, 185, 228);
+    return sk; }
+}}
+'@
+
 Write-Host 'Starting the Wand Play Kinect helper...'
-Add-Type -TypeDefinition $src -ReferencedAssemblies @($dll)
+if ($Demo) {
+  Write-Host 'DEMO: a pretend Kinect. Everything is tried except the sensor itself.' -ForegroundColor Yellow
+  Add-Type -TypeDefinition ($src + "`n" + $fake) -IgnoreWarnings
+} else {
+  Add-Type -TypeDefinition $src -ReferencedAssemblies @($dll) -IgnoreWarnings
+}
+[WandKinect]::Demo = [bool]$Demo
 [WandKinect]::Port = $Port
 [WandKinect]::Lan = [bool]$Lan
 [WandKinect]::Flip = [bool]$Flip

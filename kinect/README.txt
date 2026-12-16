@@ -15,6 +15,12 @@ WHAT YOU NEED
 - Edge or Chrome (Edge comes with Windows)
 - Best: the PC connected to the TV by HDMI, the Kinect on top of or under the TV
 
+NO KINECT YET? TRY EVERYTHING ELSE NOW
+Double-click "Try without Kinect (demo).bat". A pretend Kinect shows a pretend
+player waving a wand, jumping, raising both hands and squatting. The game opens
+full screen and says DEMO. If that works, everything except the sensor itself
+is ready. (Nothing needs installing for the demo.)
+
 ONE-TIME SETUP
 1. Leave the Kinect UNPLUGGED for now.
 2. Install "Kinect for Windows SDK v1.8" (KinectSDK-v1.8-Setup.exe):
@@ -25,6 +31,9 @@ ONE-TIME SETUP
    Wait a minute while Windows sets up the drivers.
 4. Unzip this folder somewhere easy (for example the Desktop).
 5. Double-click check-kinect.bat. It checks everything and says what to fix.
+   It also offers to turn off USB power saving (which can drop the Kinect
+   mid-game) and to put a "Wand Play (Kinect)" button on the desktop.
+   It changes nothing unless you answer Y.
    (On Windows 11, see "IF THE KINECT IS NOT FOUND" below.)
 
 PLAY
@@ -53,6 +62,9 @@ GROWN-UP SETTINGS (hold the gear) in Kinect mode
 - Body moves on/off
 - Switch wand player: when the Kinect follows the wrong person
 - Aim the Kinect: re-aims the motor at the player
+- Kinect check: what the Kinect sees and decides, live: the player's outline,
+  the skeleton, the wand tip, ignored lamps, distance, and meters for each
+  body move. If something looks wrong, take a photo of it and send it.
 - Hands play: a raised free hand (or a second player's hands) also plays
 - Mirror: if moving right moves the magic left
 
