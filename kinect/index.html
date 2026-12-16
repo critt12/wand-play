@@ -63,13 +63,16 @@ svg{max-width:100%;height:auto;display:block;margin:8px auto}
 <tr><td>Optional: a Kinect TV clip</td><td>A few dollars; holds the Kinect on top of a flat TV, centred and level.</td></tr>
 </table>
 
+<h2>No Kinect yet? Try everything else now</h2>
+<p>Download and unzip the helper, then double-click <b>Try without Kinect (demo).bat</b>. A pretend Kinect sends a pretend player who waves a wand, jumps, raises both hands and squats. The game opens full screen and says <b>DEMO</b>. If the game follows the pretend wand, then the helper, the firewall, the browser and the game all work on your PC, and only the sensor is left to check on the day it arrives. Nothing needs installing for the demo.</p>
+
 <h2>One-time setup (about 20 minutes)</h2>
 <ol>
 <li>Leave the Kinect <b>unplugged</b>.</li>
 <li>Install <a href="https://www.microsoft.com/en-us/download/details.aspx?id=40278">Kinect for Windows SDK v1.8</a> (the file is <code>KinectSDK-v1.8-Setup.exe</code>). Restart the PC.</li>
 <li>Plug the adapter's power brick into the wall, the Kinect into the adapter, then the adapter's USB plug into a <b>back</b> USB port. Wait a minute while Windows installs the drivers.</li>
 <li><a href="wand-play-kinect.zip">Download the helper</a> and unzip it, for example to the Desktop.</li>
-<li>Double-click <b>check-kinect.bat</b>. It checks seven things in order and says in plain words what to fix. It changes nothing by itself.</li>
+<li>Double-click <b>check-kinect.bat</b>. It checks ten things in order and says in plain words what to fix. It offers to turn off USB power saving (Windows switching off "idle" USB ports is a common reason a Kinect drops out mid-game) and to put a <b>Wand Play (Kinect)</b> button on the desktop. It changes nothing unless you answer Y.</li>
 </ol>
 <div class="box note"><b>Windows 11:</b> Microsoft made the Kinect drivers in 2013, for Windows 7 and 8. They usually work on Windows 11. When they don't, the Kinect shows up only as an audio device. The checker walks you through the fixes: replug (power first, then USB), turn off <i>Memory integrity</i>, or remove and reinstall the drivers.</div>
 
@@ -96,6 +99,9 @@ svg{max-width:100%;height:auto;display:block;margin:8px auto}
 <li>Room light does not matter: the wand works even in the dark.</li>
 <li>Avoid sunlight on the play area and on the Kinect, and avoid mirrors or glass doors behind the player.</li>
 </ul>
+
+<h3>Kinect check screen</h3>
+<p>Hold the gear, then <b>Kinect check</b>. It shows, live, what the system sees and decides: the player's outline from depth, the skeleton, a dashed circle for how far a wand can reach from each hand, the wand tip (green) and its trail, ignored bright spots (red), and learned lamps (✕). Beside it: distance, which edges cut the player off, motor tilt, sunlight, and a meter for each body move showing how close it is to counting. It is outlines only, never a camera picture, and nothing is saved. If something looks wrong, take a photo of this screen and send it.</p>
 
 <h2>The old sensor's weak spots, and what handles each</h2>
 <table>

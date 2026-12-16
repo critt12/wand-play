@@ -1,5 +1,6 @@
-# Wand Play - Kinect setup check for Windows 10/11. Only looks, changes nothing.
+# Wand Play - Kinect setup check for Windows 10/11. It looks first; it changes something only when you answer Y.
 # Run it with check-kinect.bat. It checks each piece in order and says in plain words what to do about anything wrong.
+# No Kinect yet? Run "Try without Kinect (demo).bat" to try everything else.
 
 $ErrorActionPreference = 'Continue'
 $Host.UI.RawUI.WindowTitle = 'Wand Play - Kinect setup check'
@@ -8,6 +9,7 @@ function Ok($t)   { Write-Host "  [OK]   $t" -ForegroundColor Green }
 function Warn($t) { Write-Host "  [!]    $t" -ForegroundColor Yellow }
 function Bad($t)  { Write-Host "  [X]    $t" -ForegroundColor Red; $script:bad++ }
 function Tip($t)  { Write-Host "         $t" }
+function Ask($q)  { $a = Read-Host "         $q (Y/N)"; return ($a -match '^\s*[yY]') }
 
 Write-Host ''
 Write-Host 'WAND PLAY - KINECT SETUP CHECK' -ForegroundColor Cyan
@@ -109,6 +111,48 @@ Write-Host '7. Browser'
 $br = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe",
         "${env:ProgramFiles}\Google\Chrome\Application\chrome.exe", "${env:LOCALAPPDATA}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ }
 if ($br) { Ok "Found $(Split-Path ($br | Select-Object -First 1) -Leaf)." } else { Warn 'No Edge or Chrome found: install one of them for full-screen play.' }
+Write-Host ''
+
+# 8. Power: Windows can switch off "idle" USB ports, which drops the Kinect in the middle of a game
+Write-Host '8. USB power saving ("USB selective suspend")'
+$usbSub = '2a737441-1930-4402-8d77-b2bebba308a3'; $usbSet = '48e6b7a6-50f5-4782-a5d4-53bb8f07e226'
+$q = (powercfg /qh SCHEME_CURRENT $usbSub $usbSet) 2>$null | Out-String
+$acm = [regex]::Match($q, 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)')
+if (-not $acm.Success) { Warn 'Could not read this setting (some PCs hide it). If the Kinect ever drops out mid-game, this is the first thing to turn off.' }
+elseif ([Convert]::ToInt32($acm.Groups[1].Value, 16) -eq 0) { Ok 'Off: Windows will not switch the Kinect''s USB port off.' }
+else {
+  Warn 'On: Windows may switch the Kinect''s USB port off to save power, and the Kinect drops out mid-game.'
+  if (Ask 'Turn USB power saving off for this power plan?') {
+    powercfg /setacvalueindex SCHEME_CURRENT $usbSub $usbSet 0 | Out-Null
+    powercfg /setdcvalueindex SCHEME_CURRENT $usbSub $usbSet 0 | Out-Null
+    powercfg /setactive SCHEME_CURRENT | Out-Null
+    Ok 'Done: USB power saving is off.'
+  } else { Tip 'Left as it is. To change it later: run this check again.' }
+}
+Write-Host ''
+
+# 9. Sleep: the game keeps the screen awake while it is open, but say if the PC is set to sleep quickly
+Write-Host '9. PC sleep'
+$sq = (powercfg /qh SCHEME_CURRENT SUB_SLEEP STANDBYIDLE) 2>$null | Out-String
+$sm = [regex]::Match($sq, 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)')
+if ($sm.Success) {
+  $secs = [Convert]::ToInt32($sm.Groups[1].Value, 16)
+  if ($secs -eq 0) { Ok 'The PC never sleeps on its own while plugged in.' }
+  else { Ok "The PC sleeps after $([int]($secs/60)) minutes of no mouse or keyboard. The game keeps it awake while it is open, so this is fine." }
+} else { Warn 'Could not read the sleep setting. If the PC falls asleep during play: Settings > System > Power > Screen and sleep.' }
+Write-Host ''
+
+# 10. A button on the desktop
+Write-Host '10. Desktop button'
+$desk = [Environment]::GetFolderPath('Desktop'); $lnk = Join-Path $desk 'Wand Play (Kinect).lnk'
+$bat = Join-Path $PSScriptRoot 'Play Wand Play.bat'
+if (Test-Path $lnk) { Ok 'There is a "Wand Play (Kinect)" button on the desktop.' }
+elseif (-not (Test-Path $bat)) { Warn 'Play Wand Play.bat is not next to this file: keep all the files of the zip together in one folder.' }
+elseif (Ask 'Put a "Wand Play (Kinect)" button on the desktop?') {
+  $sh = New-Object -ComObject WScript.Shell; $l = $sh.CreateShortcut($lnk)
+  $l.TargetPath = $bat; $l.WorkingDirectory = $PSScriptRoot; $l.IconLocation = "$env:SystemRoot\System32\shell32.dll,43"; $l.Description = 'Start the Kinect helper and open Wand Play full screen'
+  $l.Save(); Ok 'Done: double-click "Wand Play (Kinect)" on the desktop to play.'
+} else { Tip 'Skipped. You can always double-click "Play Wand Play.bat" in this folder.' }
 Write-Host ''
 
 if ($bad -eq 0) { Write-Host 'All good. Start "Play Wand Play.bat".' -ForegroundColor Green }
