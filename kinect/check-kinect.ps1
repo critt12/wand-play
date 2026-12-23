@@ -138,7 +138,7 @@ $sm = [regex]::Match($sq, 'Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)')
 if ($sm.Success) {
   $secs = [Convert]::ToInt32($sm.Groups[1].Value, 16)
   if ($secs -eq 0) { Ok 'The PC never sleeps on its own while plugged in.' }
-  else { Ok "The PC sleeps after $([int]($secs/60)) minutes of no mouse or keyboard. The game keeps it awake while it is open, so this is fine." }
+  else { Ok "The PC sleeps after $([int]($secs/60)) minutes of no mouse or keyboard. The helper keeps it awake while someone plays (and lets it sleep after 10 minutes with nobody in view), so this is fine." }
 } else { Warn 'Could not read the sleep setting. If the PC falls asleep during play: Settings > System > Power > Screen and sleep.' }
 Write-Host ''
 
@@ -153,6 +153,23 @@ elseif (Ask 'Put a "Wand Play (Kinect)" button on the desktop?') {
   $l.TargetPath = $bat; $l.WorkingDirectory = $PSScriptRoot; $l.IconLocation = "$env:SystemRoot\System32\shell32.dll,43"; $l.Description = 'Start the Kinect helper and open Wand Play full screen'
   $l.Save(); Ok 'Done: double-click "Wand Play (Kinect)" on the desktop to play.'
 } else { Tip 'Skipped. You can always double-click "Play Wand Play.bat" in this folder.' }
+Write-Host ''
+
+# 11. The play space (information only: what matters most for a small child)
+Write-Host '11. The play space'
+Tip 'Put the Kinect LOW for a small child: about knee to waist height, centred under (or just in front of) the TV. Up high, it can miss short players.'
+Tip 'Clear about 2 m (6 ft) of floor in front of it. Put a piece of tape on the floor at about 2 m: the "magic spot" to stand on.'
+Tip 'Excited children run at the TV: make sure the TV and its stand cannot tip over (anchor strap), and the Kinect cannot be pulled off by its cable.'
+Tip 'The game dims and says "step back to the magic spot" if he gets closer than about 1 m.'
+Write-Host ''
+
+# 12. The helper's log (text only, never pictures): useful when something went wrong
+Write-Host '12. Helper log'
+$log = Join-Path ${env:LOCALAPPDATA} 'WandPlayKinect\helper.log'
+if (Test-Path $log) {
+  Ok "The helper writes what happened to: $log"
+  Get-Content $log -Tail 5 | ForEach-Object { Write-Host "         $_" -ForegroundColor DarkGray }
+} else { Tip 'No log yet: the helper starts one the first time it runs.' }
 Write-Host ''
 
 if ($bad -eq 0) { Write-Host 'All good. Start "Play Wand Play.bat".' -ForegroundColor Green }
