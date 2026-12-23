@@ -87,42 +87,130 @@ public class WandKinect
     static int tiltNow = 0, tiltMoves, tiltGood;
     static DateTime tiltAt = DateTime.MinValue, aimUntil = DateTime.MinValue;
 
+    // unplug / replug: the Kinect is picked up again by itself (a bumped cable, Windows resetting the USB port)
+    static readonly object slk = new object();
+    static DateTime lastFrameAt = DateTime.MinValue;
+    static int reconnects;
+    static string why = "";
+
+    // how bright the real wand tip is: learned from the brightest small spot within wand reach of the player's hands
+    static readonly int[] hpx = new int[4], hpy = new int[4], hpr = new int[4];
+    static int hpn, hotLvl = 980;
+    static double tipPeak; static bool tipSeen;
+
     public static string Start()
     {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-        foreach (KinectSensor k in KinectSensor.KinectSensors)
-        {
-            if (k.Status == KinectStatus.Connected) { sensor = k; break; }
-        }
-        if (sensor == null)
-        {
-            var sb = new StringBuilder("No working Kinect found.");
-            foreach (KinectSensor k in KinectSensor.KinectSensors) sb.Append(" Kinect status: " + k.Status + " (" + Explain(k.Status) + ").");
-            if (KinectSensor.KinectSensors.Count == 0) sb.Append(" None plugged in: check the USB cable and that the adapter's power plug is in the wall. Run check-kinect.bat for a full check.");
-            return sb.ToString();
-        }
-        // the infrared picture comes through the colour stream (no colour picture at the same time); depth gives who is a person
-        sensor.ColorStream.Enable(ColorImageFormat.InfraredResolution640x480Fps30);
-        sensor.DepthStream.Enable(DepthImageFormat.Resolution320x240Fps30);
-        // the Kinect's own joint smoothing, set light: steadier joints with almost no added delay (it predicts half a frame ahead)
-        var sp = new TransformSmoothParameters();
-        sp.Smoothing = 0.4f; sp.Correction = 0.5f; sp.Prediction = 0.5f; sp.JitterRadius = 0.05f; sp.MaxDeviationRadius = 0.04f;
-        sensor.SkeletonStream.Enable(sp);
-        if (Lock) sensor.SkeletonStream.AppChoosesSkeletons = true;
-        skels = new Skeleton[sensor.SkeletonStream.FrameSkeletonArrayLength];
-        sensor.AllFramesReady += OnFrames;
-        sensor.Start();
-        try { tiltNow = sensor.ElevationAngle; } catch (Exception) { }
-        if (Tilt >= -27 && Tilt <= 27) { AutoTilt = false; SetTilt(Tilt); }
-
         if (CacheDir.Length > 0) { try { Directory.CreateDirectory(CacheDir); } catch (Exception) { CacheDir = ""; } }
         listener = new HttpListener();
         listener.Prefixes.Add(Lan ? "http://+:" + Port + "/" : "http://localhost:" + Port + "/");
         listener.Start();
         running = true;
         Task.Run(() => Serve());
+        KinectSensor.KinectSensors.StatusChanged += OnStatus;
+        TryStart();
+        Task.Run(() => Watch());
         return "";
     }
+
+    // what is wrong when no Kinect is running (empty when it runs)
+    public static string Waiting()
+    {
+        if (sensor != null) return "";
+        if (KinectSensor.KinectSensors.Count == 0) return "No Kinect plugged in: check the USB cable and that the adapter's power plug is in the wall. Run check-kinect.bat for a full check.";
+        var sb = new StringBuilder();
+        foreach (KinectSensor k in KinectSensor.KinectSensors) sb.Append("Kinect: " + Explain(k.Status) + ". ");
+        return sb.ToString().Trim();
+    }
+
+    static void TryStart()
+    {
+        lock (slk)
+        {
+            if (sensor != null) return;
+            foreach (KinectSensor k in KinectSensor.KinectSensors)
+                if (k.Status == KinectStatus.Connected) { StartSensor(k); if (sensor != null) break; }
+        }
+    }
+
+    static void StartSensor(KinectSensor k)
+    {
+        try
+        {
+            // the infrared picture comes through the colour stream (no colour picture at the same time); depth gives who is a person
+            k.ColorStream.Enable(ColorImageFormat.InfraredResolution640x480Fps30);
+            k.DepthStream.Enable(DepthImageFormat.Resolution320x240Fps30);
+            // the Kinect's own joint smoothing, set light: steadier joints with almost no added delay (it predicts half a frame ahead)
+            var sp = new TransformSmoothParameters();
+            sp.Smoothing = 0.4f; sp.Correction = 0.5f; sp.Prediction = 0.5f; sp.JitterRadius = 0.05f; sp.MaxDeviationRadius = 0.04f;
+            k.SkeletonStream.Enable(sp);
+            if (Lock) k.SkeletonStream.AppChoosesSkeletons = true;
+            skels = new Skeleton[k.SkeletonStream.FrameSkeletonArrayLength];
+            lockId = 0; otherId = 0; chosenA = -1; chosenB = -1; wandIndex = -1; lockSeen = DateTime.MinValue;
+            k.AllFramesReady -= OnFrames;
+            k.AllFramesReady += OnFrames;
+            sensor = k;
+            lastFrameAt = DateTime.Now;
+            k.Start();
+            try { tiltNow = k.ElevationAngle; } catch (Exception) { }
+            if (Tilt >= -27 && Tilt <= 27) { AutoTilt = false; SetTilt(Tilt); }
+        }
+        catch (Exception ex)
+        {
+            LastError = "starting the Kinect: " + ex.Message;
+            try { k.AllFramesReady -= OnFrames; k.Stop(); } catch (Exception) { }
+            sensor = null;
+        }
+    }
+
+    static void StopSensor()
+    {
+        KinectSensor k = sensor;
+        sensor = null; bodyNow = false; people = 0; wandIndex = -1; hpn = 0;
+        if (k == null) return;
+        try { k.AllFramesReady -= OnFrames; } catch (Exception) { }
+        try { k.Stop(); } catch (Exception) { }
+    }
+
+    static void OnStatus(object s, StatusChangedEventArgs e)
+    {
+        lock (slk)
+        {
+            if (sensor != null && e.Sensor == sensor && e.Status != KinectStatus.Connected) StopSensor();
+            if (sensor == null && e.Status == KinectStatus.Connected) { StartSensor(e.Sensor); if (sensor != null) reconnects++; }
+        }
+    }
+
+    // once a second: tell the game what is wrong while there is no Kinect picture; restart a Kinect that has stopped sending
+    static void Watch()
+    {
+        while (running)
+        {
+            Thread.Sleep(1000);
+            try
+            {
+                if (sensor != null && (DateTime.Now - lastFrameAt).TotalSeconds > 5)
+                {
+                    LastError = "the Kinect stopped sending pictures: restarting it";
+                    lock (slk) { StopSensor(); }
+                }
+                if (sensor == null) TryStart();
+                if (sensor == null || (DateTime.Now - lastFrameAt).TotalSeconds > 2)
+                {
+                    why = Waiting();
+                    long t = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+                    string msg = "{\"t\":" + t + ",\"j\":null,\"kin\":0,\"why\":\"" + Json(why.Length > 0 ? why : "The Kinect is starting.") + "\"" + (Demo ? ",\"demo\":1" : "") + "}";
+                    Broadcast(null, null, msg);
+                }
+                else why = "";
+            }
+            catch (Exception ex) { LastError = ex.Message; }
+        }
+    }
+
+    static void Forget(Task t) { }
+
+    static string Json(string v) { return v.Replace("\\", "\\\\").Replace("\"", "\\\""); }
 
     public static string Explain(KinectStatus s)
     {
@@ -133,7 +221,7 @@ public class WandKinect
             case KinectStatus.Initializing: return "still starting, wait a few seconds";
             case KinectStatus.NotReady: return "the driver is not ready: unplug the Kinect's USB, wait 10 seconds, plug it back in";
             case KinectStatus.Error: return "the Kinect reported an error: unplug USB and power for 10 seconds";
-            case KinectStatus.Disconnected: return "unplugged";
+            case KinectStatus.Disconnected: return "its USB cable came out (or Windows reset the USB port)";
             default: return s.ToString();
         }
     }
@@ -142,7 +230,7 @@ public class WandKinect
     {
         running = false;
         try { if (listener != null) listener.Stop(); } catch (Exception) { }
-        try { if (sensor != null) sensor.Stop(); } catch (Exception) { }
+        lock (slk) { StopSensor(); }
     }
 
     public static string Status()
@@ -150,7 +238,8 @@ public class WandKinect
         double sec = (DateTime.Now - rateAt).TotalSeconds;
         if (sec >= 1.5) { irRate = (int)Math.Round(irCount / sec); irCount = 0; rateAt = DateTime.Now; }
         int n; lock (lk) n = clients.Count;
-        string st = sensor == null ? "" : sensor.Status == KinectStatus.Connected ? "" : " | KINECT: " + Explain(sensor.Status);
+        string st = sensor == null ? " | KINECT NOT RUNNING: " + Waiting() : "";
+        if (reconnects > 0) st += " | Kinect picked up again " + reconnects + "x";
         return string.Format(CultureInfo.InvariantCulture,
             (Demo ? "DEMO (pretend Kinect) | " : "") + "infrared {0} fps | player {1} | people seen {2} | tilt {3} | games connected {4} | gain {5:0.00}{6}{7}{8}{9}",
             irRate, bodyNow ? "tracked" : "not seen", people, tiltNow, n, gain,
@@ -161,6 +250,8 @@ public class WandKinect
     // ---------- Kinect frames ----------
     static void OnFrames(object s, AllFramesReadyEventArgs e)
     {
+        if (s != sensor) return;
+        lastFrameAt = DateTime.Now;
         byte[] ir = null, mask = null; string body = null;
         try
         {
@@ -214,8 +305,11 @@ public class WandKinect
             }
         }
         sun = sun * 0.9 + 0.1 * sat / (double)(W * H);
+        int half0 = W * H / 2, c0 = 0, med0 = 0;
+        for (int i = 0; i < 1024; i++) { c0 += hist[i]; if (c0 >= half0) { med0 = i; break; } }
+        LearnTip(med0);
         double g = FixedGain > 0 ? FixedGain : gain;
-        int full = Math.Min((int)Math.Ceiling(255 / g), 980);   // a nearly saturated pixel (the tip) is always full white, whatever the gain
+        int full = Math.Min((int)Math.Ceiling(255 / g), hotLvl);   // a pixel as bright as the wand tip is always full white, whatever the gain
         for (int i = 0; i < W * H; i++) hot[i] = pool[i] >= full;
         for (int y = 0; y < H; y++)
         {
@@ -245,6 +339,27 @@ public class WandKinect
             gain += (want - gain) * 0.05;
         }
         return o;
+    }
+
+    // The brightest spot within wand reach of the player's hands, if it is small (a tip, not a shirt or a wall), tells how
+    // bright the real tip is at this distance. Everything at least 70% as bright then counts as "tip bright": a far-away
+    // or slightly dull tip still comes out full white. Until a tip has been seen, only a nearly saturated pixel counts.
+    static void LearnTip(int med)
+    {
+        int n = hpn, near = 0, nx = 0, ny = 0;
+        for (int k = 0; k < n; k++)
+        {
+            int x0 = Math.Max(0, hpx[k] - hpr[k]), x1 = Math.Min(W - 1, hpx[k] + hpr[k]), y0 = Math.Max(0, hpy[k] - hpr[k]), y1 = Math.Min(H - 1, hpy[k] + hpr[k]);
+            for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { int v = pool[y * W + x]; if (v > near) { near = v; nx = x; ny = y; } }
+        }
+        if (n > 0 && near >= Math.Max(3 * med, 200))
+        {
+            int cut = (int)(near * 0.7), cnt = 0;
+            for (int y = Math.Max(0, ny - 12); y <= Math.Min(H - 1, ny + 12); y++)
+                for (int x = Math.Max(0, nx - 12); x <= Math.Min(W - 1, nx + 12); x++) if (pool[y * W + x] >= cut) cnt++;
+            if (cnt <= 80) { tipPeak = tipSeen ? tipPeak + (near - tipPeak) * 0.05 : near; tipSeen = true; }
+        }
+        hotLvl = tipSeen ? Math.Min(980, Math.Max(Math.Max(250, (int)(2.5 * med)), (int)(0.7 * tipPeak))) : 980;
     }
 
     static int Px(int i) { int k = 2 * i; return (raw[k] | (raw[k + 1] << 8)) >> 6; }
@@ -339,8 +454,20 @@ public class WandKinect
         if (best == null) wandIndex = -1;
         bodyNow = best != null;
         if (best != null) Aim(best);
+        // the player's hands, for learning the tip's brightness (picture pixels, mirrored like the picture)
+        int hn = 0;
+        if (best != null)
+            foreach (JointType jt in new[] { JointType.HandLeft, JointType.HandRight })
+            {
+                Joint j = best.Joints[jt];
+                if (j.TrackingState == JointTrackingState.NotTracked || j.Position.Z < 0.4f) continue;
+                DepthImagePoint p = sensor.CoordinateMapper.MapSkeletonPointToDepthPoint(j.Position, DepthImageFormat.Resolution320x240Fps30);
+                hpx[hn] = Flip ? W - 1 - p.X : p.X; hpy[hn] = p.Y; hpr[hn] = (int)Math.Max(15, 285 * 0.6 / j.Position.Z); hn++;
+            }
+        hpn = hn;
         long t = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
         var sb = new StringBuilder("{\"t\":" + t);
+        sb.Append(",\"lvl\":").Append(hotLvl).Append(",\"pk\":").Append(tipSeen ? (int)tipPeak : 0).Append(",\"rc\":").Append(reconnects);
         sb.Append(",\"id\":").Append(best != null ? best.TrackingId : 0).Append(",\"n\":").Append(people).Append(",\"tilt\":").Append(tiltNow);
         sb.Append(",\"sun\":").Append(sun.ToString("0.0000", CultureInfo.InvariantCulture));
         if (Demo) sb.Append(",\"demo\":1");
@@ -422,7 +549,7 @@ public class WandKinect
         tilting = true; tiltAt = DateTime.Now;
         Task.Run(() =>
         {
-            try { sensor.ElevationAngle = a; tiltNow = a; }
+            try { KinectSensor k = sensor; if (k != null) { k.ElevationAngle = a; tiltNow = a; } }
             catch (Exception ex) { LastError = "tilt: " + ex.Message; }
             finally { tiltAt = DateTime.Now; tilting = false; }
         });
@@ -476,7 +603,7 @@ public class WandKinect
             try { ctx = await listener.GetContextAsync(); }
             catch (Exception) { break; }
             HttpListenerContext cx = ctx;
-            Task handler = Task.Run(() => Handle(cx));   // each request on its own (not awaited on purpose)
+            Forget(Task.Run(() => Handle(cx)));   // each request on its own (not awaited on purpose)
         }
     }
 
@@ -603,10 +730,13 @@ public class AllFramesReadyEventArgs : EventArgs { internal ColorImageFrame c; i
   public ColorImageFrame OpenColorImageFrame() { return c; } public SkeletonFrame OpenSkeletonFrame() { return k; } public DepthImageFrame OpenDepthImageFrame() { return d; } }
 public class CoordinateMapper {
   public DepthImagePoint MapSkeletonPointToDepthPoint(SkeletonPoint p, DepthImageFormat f) { float z = Math.Max(0.3f, p.Z); return new DepthImagePoint { X = (int)Math.Round(160 + p.X * 285 / z), Y = (int)Math.Round(120 - p.Y * 285 / z), Depth = (int)(p.Z * 1000) }; } }
-public class KinectSensorCollection : System.Collections.ObjectModel.ReadOnlyCollection<KinectSensor> { public KinectSensorCollection(IList<KinectSensor> l) : base(l) { } }
+public class StatusChangedEventArgs : EventArgs { public KinectSensor Sensor { get; internal set; } public KinectStatus Status { get; internal set; } }
+public class KinectSensorCollection : System.Collections.ObjectModel.ReadOnlyCollection<KinectSensor> { public KinectSensorCollection(IList<KinectSensor> l) : base(l) { }
+  public event EventHandler<StatusChangedEventArgs> StatusChanged; internal void Fire(KinectSensor k, KinectStatus st) { var h = StatusChanged; if (h != null) h(this, new StatusChangedEventArgs { Sensor = k, Status = st }); } }
 public class KinectSensor {
   public static KinectSensorCollection KinectSensors = new KinectSensorCollection(new List<KinectSensor> { new KinectSensor() });
-  public KinectStatus Status { get { return KinectStatus.Connected; } }
+  KinectStatus st = KinectStatus.Connected; public KinectStatus Status { get { return st; } }
+  public static int Starts; DateTime born = DateTime.Now; bool unplugged;
   public ColorImageStream ColorStream = new ColorImageStream(); public DepthImageStream DepthStream = new DepthImageStream(); public SkeletonStream SkeletonStream = new SkeletonStream();
   public CoordinateMapper CoordinateMapper = new CoordinateMapper();
   public static int Elev; public static int ElevSets;
@@ -615,11 +745,17 @@ public class KinectSensor {
   Timer tm; int n; Random rnd = new Random(7);
   public static double TruthX, TruthY;   // tip, in 320x240 picture pixels
   public static string Move = "";        // which move the fake player is doing now
-  public void Start() { tm = new Timer(Tick, null, 0, 33); }
-  public void Stop() { if (tm != null) tm.Dispose(); }
-  public static bool Moves = true, Lamp = true, Two = false, Far = false, Hide = false;
-  static bool E(string k) { return k == "MOVES" ? Moves : k == "LAMP" ? Lamp : k == "TWO" ? Two : k == "FAR" ? Far : k == "HIDE" ? Hide : false; }
+  public void Start() { Starts++; if (tm != null) tm.Dispose(); tm = new Timer(Tick, null, 0, 33); }
+  public void Stop() { if (tm != null) tm.Dispose(); tm = null; }
+  // UNPLUG: the cable comes out at 6 s and goes back in at 10 s. FREEZE: the Kinect silently stops sending at 6 s (USB hiccup)
+  void Cable() { double a = (DateTime.Now - born).TotalSeconds;
+    if (E("UNPLUG") && !unplugged && a > 6) { unplugged = true; st = KinectStatus.Disconnected; Stop(); new Thread(() => KinectSensors.Fire(this, KinectStatus.Disconnected)).Start();
+      new Thread(() => { Thread.Sleep(4000); st = KinectStatus.Connected; KinectSensors.Fire(this, KinectStatus.Connected); }).Start(); } }
+  public static bool Moves = true, Lamp = true;
+  static bool E(string k) { return k == "MOVES" ? Moves : k == "LAMP" ? Lamp : false; }
   void Tick(object o) {
+    Cable(); if (st != KinectStatus.Connected) return;
+    if (E("FREEZE") && Starts == 1 && (DateTime.Now - born).TotalSeconds > 6) return;
     n++; double t = n / 30.0;
     bool far = E("FAR"); double Z = far ? 3.2 : 2.0, sc = 2.0 / Z;
     // motion picks: jump lifts the whole body, arms up puts both hands over the head, squat lowers the hips
@@ -644,7 +780,7 @@ public class KinectSensor {
       int pl = 0;
       if (Math.Abs(bx - SX(200)) < 40 * sc && by > SY(60) + drop * sc && by < SY(230)) { v = dot ? 420 + rnd.Next(0, 3) * 60 : 200; pl = 1; }   // body
       if (two && Math.Abs(bx - 70) < 28 && by > 80 && by < 225) { v = dot ? 380 : 180; pl = 2; }
-      if (!hide && dot && (bx - tx) * (bx - tx) + (by - ty) * (by - ty) < (far ? 1.6 : 6)) v = 1023;   // reflective tip: only the dots light up
+      if (!hide && dot && (bx - tx) * (bx - tx) + (by - ty) * (by - ty) < (far ? 1.6 : 6)) v = E("DIM") ? 900 : 1023;   // DIM: a duller tip   // reflective tip: only the dots light up
       if (lamp && (bx - 270) * (bx - 270) + (by - 25) * (by - 25) < 10) v = 1023;                        // hot lamp: a solid bright disc
       int w = v << 6; int i = 2 * (y * 640 + x); px[i] = (byte)(w & 255); px[i + 1] = (byte)(w >> 8);
       if ((x & 1) == 0 && (y & 1) == 0) dp[(y / 2) * 320 + x / 2] = new DepthImagePixel { PlayerIndex = (short)pl, Depth = (short)(pl > 0 ? 2000 : 3500) };
@@ -701,6 +837,11 @@ if ($Lan) {
 
 $err = [WandKinect]::Start()
 if ($err) { Write-Host $err -ForegroundColor Red; exit 1 }
+$wait = [WandKinect]::Waiting()
+if ($wait) {
+  Write-Host $wait -ForegroundColor Yellow
+  Write-Host 'The helper keeps running and picks the Kinect up as soon as it is ready.' -ForegroundColor Yellow
+}
 
 $url = "http://localhost:$Port/?kinect=1"
 Write-Host ''

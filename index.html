@@ -179,7 +179,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v39';
+const VER='v40';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -504,8 +504,10 @@ function kinStream(){
   if(!KN.cv){const c=document.createElement('canvas');c.width=320;c.height=240;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,320,240);KN.cv=c;KN.cx=x;KN.img=x.createImageData(320,240);
     const q=new URLSearchParams(location.search).get('kinect')||'',url=/^wss?:\/\//.test(q)?q:(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/kinect';
     const open=()=>{let ws;try{ws=new WebSocket(url);}catch(e){KN.err='Kinect helper: '+e.message;return;}ws.binaryType='arraybuffer';KN.ws=ws;
-      ws.onopen=()=>{KN.err='';};
-      ws.onclose=()=>{KN.ws=null;KN.err='The Kinect helper is not running on the PC (start start-kinect.bat).';setTimeout(open,2000);};
+      ws.onopen=()=>{KN.err='';if(KN.lost){KN.lost=0;if(started)showNote('Kinect helper connected again ✓',4);}};
+      ws.onclose=()=>{KN.ws=null;KN.err='The Kinect helper is not running on the PC (start Play Wand Play.bat).';setTimeout(open,2000);
+        // v40: tell the grown-up once, not every 2 s while it retries
+        if(!KN.lost){KN.lost=performance.now();if(started)showNote('The Kinect helper stopped. On the PC, double-click Play Wand Play.bat (the game reconnects by itself).',10);}};
       ws.onmessage=e=>{if(typeof e.data==='string'){try{kinMsg(JSON.parse(e.data));}catch(err){}return;}
         const b=new Uint8Array(e.data);
         if(b[0]===2&&(b[1]|(b[2]<<8))===160&&(b[3]|(b[4]<<8))===120&&b.length>=5+19200){AI.mask=b.subarray(5);AI.mw=160;AI.mh=120;AI.maskT=performance.now();AI.segMs=33;return;}   // v38: who is a person, from the Kinect's depth
@@ -527,6 +529,7 @@ function kinMsg(m){const now=performance.now();KN.m=m;KN.mAt=now;KN.j=m.j||null;
   kinBody(m);if(m.j)kinMoves(m.j,m.id,now);else KN.bm=null;kinWatch(m,now);}
 // plain-words advice from what the Kinect sees
 function kinHint(){const m=KN.m;if(!m||performance.now()-KN.mAt>1500)return '';const c=m.clip||'',o=[];
+  if(m.kin===0)return ' · '+(m.why||'the Kinect is not sending pictures');   // v40: the helper runs, but the Kinect itself is unplugged or not ready
   if(m.sun>0.02)o.push('strong sunlight or a hot bulb is in the Kinect\'s view: close the curtains or turn it away from the window (LED bulbs are fine)');
   if(!m.j)o.push(m.n?'someone is there but not tracked yet: face the Kinect for a moment':'stand 1.2 to 3.5 m (4 to 11 ft) in front of the Kinect');
   else{if(m.z<1.1||(c.includes('T')&&c.includes('B')))o.push('step back a little: the Kinect cannot see all of the player');else if(m.z>3.6)o.push('come a bit closer');
@@ -534,6 +537,9 @@ function kinHint(){const m=KN.m;if(!m||performance.now()-KN.mAt>1500)return '';c
   return o.length?' · '+o.join(' · '):'';}
 // a few notes on the screen for the grown-up, rarely
 function kinWatch(m,now){if(!started||paused)return;const W2=KN.w||(KN.w={close:0,none:0,said:{}});const say1=(k,txt,gap)=>{if(now-(W2.said[k]||-1e9)>gap){W2.said[k]=now;showNote(txt,6);}};
+  // v40: the Kinect itself dropped out (cable, power, Windows): say what, and say when it is back
+  if(m.kin===0){if(!W2.out)W2.out=now;if(now-W2.out>1500)say1('out',(/^(The )?Kinect|^No Kinect/.test(m.why||'')?m.why:'Kinect: '+(m.why||'not sending pictures.'))+' The game picks it up again by itself.',30000);return;}
+  if(W2.out){if(now-W2.out>1500)showNote('Kinect back ✓',3);W2.out=0;}
   const close=m.j&&(m.z<1.1||((m.clip||'').includes('T')&&(m.clip||'').includes('B')));W2.close=close?(W2.close||now):0;W2.none=m.j?0:(W2.none||now);
   if(W2.close&&now-W2.close>3000)say1('close','Kinect: step back a little, it cannot see all of the player.',30000);
   if(W2.none&&now-W2.none>10000)say1('none','Kinect: nobody seen. Stand 1.2 to 3.5 m (4 to 11 ft) in front of it.',60000);
@@ -603,11 +609,14 @@ function kinCheck(){const c=$('kcCv'),x=c.getContext('2d'),Wc=640,Hc=480,now=per
   const bl=(T.blobsDbg||[]),ign=bl.filter(b=>b.out).length,cl=m&&m.clip||'',ok=s=>`<span style="color:#5aff8c">${s}</span>`,no=s=>`<span style="color:#ff8a8a">${s}</span>`;
   const conn=!KN.ws||KN.ws.readyState!==1?no(KN.err||'not connected to the helper'):!fresh?no('connected, but nothing from the Kinect'):ok(`connected · ${Math.round(KN.fps)} fps`)+(m.demo?' · <b style="color:#ffd23d">DEMO: pretend Kinect</b>':'');
   let h=`<h4>Helper</h4><div>${conn}</div>`;
-  if(fresh){h+=`<h4>Player</h4><div>${m.j?ok('tracked'):no(m.n?'someone there, not tracked yet':'nobody seen')} · people seen: ${m.n|0}</div>`+
+  if(m&&m.kin===0&&now-KN.mAt<3000)h+=`<div>${no(m.why||'The Kinect is not sending pictures.')}</div><div>The helper picks it up again by itself.</div>`;
+  if(fresh&&m.kin!==0){h+=`<h4>Player</h4><div>${m.j?ok('tracked'):no(m.n?'someone there, not tracked yet':'nobody seen')} · people seen: ${m.n|0}</div>`+
     (m.j?`<div>Distance: ${m.z.toFixed(2)} m (${(m.z*3.28).toFixed(1)} ft) ${m.z<1.1?no('too close'):m.z>3.6?no('far'):ok('good')}</div><div>Cut off at: ${cl?no(cl.replace('T','top ').replace('B','bottom ').replace('L','left ').replace('R','right ')):ok('nothing')}</div>`:'')+
     `<div>Motor tilt: ${m.tilt}°${m.aim?' (aiming…)':''}${m.mv?' (moving)':''} · Sunlight: ${m.sun>0.02?no((m.sun*100).toFixed(1)+'% (too much)'):ok((m.sun*100).toFixed(1)+'%')}</div>`;}
   h+=`<h4>Wand</h4><div>Following: ${FU.src==='tip'?ok('the tip'):FU.src==='hand'?'the wand hand (tip not seen)':FU.src==='stick'?'the wand stick':no('nothing yet')}${FU.hand&&FU.hand.side?' · wand hand: '+(FU.hand.side==='L'?'left':'right'):''}</div>`+
-    `<div>Bright spots: ${bl.length} · ignored: ${ign} · lamps learned: ${(T.bans||[]).length}${T.trk?' · tip size '+T.trk.n+' px':''}</div>`;
+    `<div>Bright spots: ${bl.length} · ignored: ${ign} · lamps learned: ${(T.bans||[]).length}${T.trk?' · tip size '+T.trk.n+' px':''}</div>`+
+    (fresh&&m.lvl?`<div>Tip brightness: ${m.pk?ok('learned '+m.pk+' of 1023')+' · counts as tip from '+m.lvl:'not learned yet: point the tip at the Kinect, near the hand'}</div>`:'')+
+    (fresh&&m.rc?`<div>Kinect picked up again after a drop-out: ${m.rc}×</div>`:'');
   h+=`<h4>Body moves ${S.kbody===false?'(turned off)':''}</h4>`;
   if(!B)h+='<div>waiting for the player</div>';else if(B.n<30)h+='<div>learning how the player stands…</div>';
   else h+=`<div>Jump: hips up ${cm(B.rise)} (needs 8)</div>${bar(B.rise,-0.1,0.3,0.08)}<div>Hands over head: ${B.upM==null?'–':cm(B.upM)} (needs 5)</div>${bar(B.upM,-0.6,0.3,0.05)}`+
@@ -647,7 +656,7 @@ function lightHint(){if(KIN||!T.on||!T.p99)return '';if(T.bans&&T.bans.length)re
 function camLive(){return T.on&&!!T.stream&&(!T.track||T.track.readyState==='live')&&NOW-(T.lastFrameAt||-1e9)<1500;}
 function camVis(){
   if(T.on&&T.track&&T.track.readyState==='ended'){camStop();if(S.useCam&&document.visibilityState==='visible')setTimeout(()=>{if(S.useCam&&!T.on)camStart();},800);}
-  const d=camLive()&&S.thermal!=='off'&&!S.test?'block':'none';if(silC.style.display!==d)silC.style.display=d;   // v34: test mode shows its own camera view: one view only
+  const d=camLive()&&S.thermal!=='off'&&!S.test&&scene!==shadow?'block':'none';if(silC.style.display!==d)silC.style.display=d;   // v34: test mode shows its own camera view: one view only
 }
 function camStatus(){
   if(!T.starting)return;const sec=(NOW-T.starting)/1000;
@@ -1733,15 +1742,46 @@ const carwash={root:0,goal:10,
   demoTarget(){const m=this.mud.find(q=>q.a>0);if(!m||this.car.st!=='wash')return null;const s=this.size();return {x:this.car.x+m.dx*s,y:H*0.55+m.dy*s};}
 };
 
+// 19. Magic shadow (Kinect only): his own glowing outline on the screen, from the Kinect's depth camera. Stars fall and
+// bubbles float up; any part of him (a hand, a head, a foot) catches them, and so does the wand. Outline only: never a picture.
+const shadow={root:2,goal:20,
+  enter(){this.score=0;this.s=[];this.spawnT=0;this.hue=200;},
+  spawn(x,up){if(this.s.length>=24)return;const big=Math.random()<0.12;this.s.push({x:x!=null?x:rnd(0.08,0.92)*W,y:up?H+8*U:-8*U,vy:(up?-1:1)*rnd(7,12)*U,vx:rnd(-2,2)*U,r:(big?8:rnd(4.5,6.5))*U,rot:rnd(0,TAU),vr:rnd(-1,1),hue:pick([50,40,55,300,190]),big,bub:up});},
+  // where the outline lands on the screen: the Kinect's view, filling the screen, mirrored like the game
+  fit(){const sc=Math.max(W/160,H/120);return {sc,ox:(W-160*sc)/2,oy:(H-120*sc)/2};},
+  body(x,y){if(!AI.mask||NOW-AI.maskT>500)return 0;const f=this.fit();let mx=Math.floor((x-f.ox)/f.sc),my=Math.floor((y-f.oy)/f.sc);if(S.mirror)mx=159-mx;
+    if(mx<0||my<0||mx>159||my>119)return 0;return AI.mask[my*160+mx];},
+  touch(o){const r=o.r*0.8;for(const [dx,dy] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]])if(this.body(o.x+dx,o.y+dy))return true;return false;},
+  catch(o){this.s.splice(this.s.indexOf(o),1);sfx.chime(6+((Math.random()*7)|0),0.2);emit(o.x,o.y,o.big?26:14,{k:o.bub?'bubble':'star',hue:o.hue,smin:8,smax:26,lmin:0.5,lmax:1});addStar(o.x,o.y);if(o.big)addStar(o.x,o.y);this.score++;},
+  update(dt){this.hue=(this.hue+dt*25)%360;this.spawnT-=dt;if(this.s.length<12&&this.spawnT<=0){this.spawn(null,Math.random()<0.3);this.spawnT=rnd(0.35,0.8);}
+    for(const o of [...this.s]){o.y+=o.vy*dt;o.x+=o.vx*dt;o.rot+=o.vr*dt;if(o.y>H+12*U||o.y<-12*U){this.s.splice(this.s.indexOf(o),1);continue;}
+      if(o.y>0&&o.y<H&&this.touch(o))this.catch(o);}},
+  hover(w){for(const o of [...this.s])if(dist(w.x,w.y,o.x,o.y)<o.r*1.4+2.5*U||(w.mv>U&&segDist(o.x,o.y,w.lx,w.ly,w.x,w.y)<o.r))this.catch(o);},
+  cast(g){for(let i=0;i<16;i++)setTimeout(()=>{if(scene===shadow)this.spawn(null,i%3===0);},i*80);sfx.arp();this.score++;},
+  draw(){sky('#0b1240','#2a1a5e');for(let i=0;i<40;i++){const x=(i*73%100)/100*W,y=(i*41%90)/100*H;ctx.fillStyle=`rgba(255,255,255,${0.2+0.2*Math.sin(time*3+i)})`;ctx.fillRect(x,y,2,2);}
+    const ok=AI.mask&&NOW-AI.maskT<500;
+    if(ok){const c=this.cv||(this.cv=document.createElement('canvas'));c.width=160;c.height=120;const cx=c.getContext('2d'),im=this.im||(this.im=cx.createImageData(160,120)),d=im.data,mk=AI.mask;
+      const h=this.hue,rgb=hsl2rgb(h/360,0.9,0.62);for(let i=0,j=0;i<19200;i++,j+=4){const v=mk[i];if(v===255){d[j]=rgb[0];d[j+1]=rgb[1];d[j+2]=rgb[2];d[j+3]=235;}else if(v){d[j]=170;d[j+1]=160;d[j+2]=230;d[j+3]=110;}else d[j+3]=0;}
+      cx.putImageData(im,0,0);const f=this.fit();ctx.save();if(S.mirror){ctx.translate(W,0);ctx.scale(-1,1);}ctx.imageSmoothingEnabled=true;
+      ctx.globalCompositeOperation='lighter';ctx.globalAlpha=0.5;ctx.filter='blur(14px)';ctx.drawImage(c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.filter='none';ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+      ctx.drawImage(c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.restore();}
+    else{ctx.fillStyle='rgba(255,255,255,.55)';ctx.font=`${5*U}px sans-serif`;ctx.textAlign='center';ctx.fillText('🧍',W/2,H*0.6);}
+    for(const o of this.s){if(o.bub){ctx.strokeStyle=`hsla(${o.hue},100%,80%,.9)`;ctx.lineWidth=0.5*U;ctx.fillStyle=`hsla(${o.hue},100%,70%,.25)`;ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,TAU);ctx.fill();ctx.stroke();continue;}
+      ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${o.hue},100%,60%,.35)`;ctx.beginPath();ctx.arc(o.x,o.y,o.r*1.8,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';
+      ctx.fillStyle=`hsl(${o.hue},100%,65%)`;starPath(o.x,o.y,o.r*1.3,o.rot*0.3);ctx.fill();face(o.x,o.y+o.r*0.1,o.r*0.6,'happy',o.r);}},
+  demoTarget(){const o=this.s.find(q=>q.y>H*0.2&&q.y<H*0.8);return o?{x:o.x,y:o.y}:null;}
+};
+function hsl2rgb(h,s,l){const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))));};return [f(0),f(8),f(4)];}
 const SCENES=[bubbles,fruit,blocks,soccer,race,city,robots,laser,balloons,fireworks,fish,peekaboo,xylo,garden,stars,dino,monster,carwash];
+if(KIN)SCENES.push(shadow);   // v40: Kinect-only game
 // extra things the voice says during play (all pre-recorded); cheers and spell words never talk over the letters
 const LINES={"intro":{"bubbles":"Ooh, bubbles! Let's pop them!","fruit":"Fruit time! Let's slice it up!","blocks":"Let's smash the block towers!","soccer":"Soccer time! Kick it in the goal!","race":"Ready, set, zoom! Make the cars go!","city":"Uh oh, rocks! Help the hero smash them!","robots":"Who's in the robot boxes? Let's find out!","laser":"Laser magic! Draw with your wand!","goodnight":"Goodnight, sweetie. You did so great today. Time to rest.","balloons":"Balloons! Pop, pop, pop!","fireworks":"Fireworks! Touch a rocket to launch it!","fish":"Hello, fishies! Touch a fish to say hi!","peekaboo":"Peekaboo! Who's hiding?","xylo":"Let's make music! Touch the colors!","garden":"Let's grow a garden! Touch the dirt!","stars":"Catch the falling stars!","dino":"Dinosaurs! Stomp, stomp, roar!","monster":"The monster is hungry! Feed him snacks!","carwash":"The car is muddy! Let's wash it!"},"cheer":{"bubbles":["Pop! Ha ha!","Ooh, you popped it!","Pop, pop, pop! Yay!"],"fruit":["Slice! Wow!","Mmm, yummy!","Whoa, so juicy!"],"blocks":["Crash! Ha ha!","Boom! Down it goes!"],"soccer":["Goooal!","What a kick! Yay!"],"race":["Zoom, zoom! Go, go, go!","Vroom! So fast!"],"city":["Hero power! Yeah!","You saved the day!"],"robots":["Beep boop! Hi, robot!","Ooh, hello, robot!"],"laser":["Zap! So cool!","Whoa, look at that!"],"balloons":["Pop! Yay!","There goes a balloon!"],"fireworks":["Kaboom! So pretty!","Wow, look at the colors!"],"fish":["Splash! Hi, fishy!","Ooh, a fish flip!"],"peekaboo":["Peekaboo! I see you!","Boing! Got you!"],"xylo":["La la la! Pretty music!","Ooh, what a song!"],"garden":["A flower! So pretty!","Look, a butterfly!"],"stars":["You caught a star!","Twinkle, twinkle! Yay!"],"dino":["Roar! Ha ha!","Stomp, stomp! Big dino!"],"monster":["Yum yum! Chomp!","Mmm, more please!"],"carwash":["Scrub, scrub! So shiny!","Beep beep! All clean!"]},"praise":["Woohoo! Great job!","Yay! You did it!","Whoa! That was amazing!","You're so good at this!","High five! Nice one!","Wow, look at you go!"],"spell":["Ta-da! Magic!","Abracadabra!","Whoa! What a spell!","Sparkle magic! Yay!"],"friend":"Yay! You made a new friend!"};
-const SN=new Map([[balloons,'balloons'],[fireworks,'fireworks'],[fish,'fish'],[peekaboo,'peekaboo'],[xylo,'xylo'],[garden,'garden'],[stars,'stars'],[dino,'dino'],[monster,'monster'],[carwash,'carwash'],[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight']]);
+const SN=new Map([[balloons,'balloons'],[fireworks,'fireworks'],[fish,'fish'],[peekaboo,'peekaboo'],[xylo,'xylo'],[garden,'garden'],[stars,'stars'],[dino,'dino'],[monster,'monster'],[carwash,'carwash'],[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight'],[shadow,'shadow']]);
 let talkCool=0,spellCool=0,lastScore=0;
 function talking(){return A.c&&A.talkUntil&&A.c.currentTime<A.talkUntil;}
 function chatter(t){if(!S.speech||!t||talking())return;say(t);}
 const ROT_N=SCENES.length; // play breaks rotate through every game
-const SCENE_ICONS=['Bubble pop','Fruit slice','Block smash','Soccer goals','Race cars','Hero city','Robot crates','Laser power','Balloons','Fireworks','Fish tank','Peekaboo','Xylophone','Flower garden','Star catcher','Dino stomp','Monster snack','Car wash'];
+const SCENE_ICONS=['Bubble pop','Fruit slice','Block smash','Soccer goals','Race cars','Hero city','Robot crates','Laser power','Balloons','Fireworks','Fish tank','Peekaboo','Xylophone','Flower garden','Star catcher','Dino stomp','Monster snack','Car wash'];if(KIN)SCENE_ICONS.push('Magic shadow');
 let scene=null,sceneIdx=0,sceneT=0,trans=null;
 function setScene(s){scene=s;scene.enter();sceneT=0;lastScore=scene.score||0;const nm=SN.get(s);if(started&&nm)setTimeout(()=>{if(scene===s)chatter(LINES.intro[nm]);},800);}
 function goScene(i,instant){const s=i==='night-night'?goodnight:i==='letters'?letters:SCENES[i];if(typeof i==='number')sceneIdx=i;if(instant){setScene(s);return;}if(trans)return;trans={t:0,to:s,done:false};sfx.whoosh();}
