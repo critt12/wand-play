@@ -52,11 +52,45 @@ WHERE TO PUT IT
 - Sunlight blinds the Kinect's infrared: close curtains on sunny windows in view.
   Old-style hot bulbs and halogens do too; LED bulbs are fine.
 
-MAGIC SHADOW (a Kinect-only game)
-His own glowing outline is on the screen. Stars fall and bubbles float up:
-any part of him catches them (hands, head, feet), and so does the wand.
-It is in the game rotation and in the settings' game list. Outline only:
-never a picture.
+STARTING
+He stands on the magic spot (about 2 m from the Kinect) and raises both hands
+up high to start, or click the star.
+Keys for the grown-up: Space pause, N next game, S settings, C Kinect check,
+F full screen, G goodnight, M sound on/off, + and - volume, H shows the list.
+
+THE BODY GAMES (Kinect only)
+Each shows his own glowing outline (outline only, never a picture):
+  Magic shadow  - catch falling stars with any part of the body
+  Snow day      - snow settles on him; a wiggle shakes it off
+  Body paint    - moving paints rainbow colours; a squat wipes it clean
+  Bubble bounce - big bubbles bounce off his body; the wand pops them
+  Body music    - touch drums and bells around the edges
+  Copy me       - copy the monster: jump, hands up, squat, clap, freeze
+In the normal games his hands, feet and head touch things too
+("Whole body plays" in the settings). A high five with a grown-up gives
+hearts and a "teamwork" cheer.
+
+WHO HOLDS THE WAND
+With a child and a grown-up in view, the helper gives the wand to the
+shorter player by itself. "Switch wand player" still changes it; start the
+helper with -GrownUpWand to turn this off.
+
+SAFETY AND A SMALL CHILD
+Put the Kinect low for a small child (about knee to waist height, below the
+TV). Tape a "magic spot" on the floor about 2 m in front of it. Anchor the TV
+and its stand: excited children run at the TV. If he comes closer than
+about 1 m, the game dims and asks him to step back to the magic spot.
+
+HEALTHY PLAY
+Settings: "Goodnight after", "Most play in a day" and "No play after" (a
+bedtime). Play time only counts while someone is in front of the Kinect.
+After 10 minutes with nobody there, the game says goodnight and the PC may
+sleep again. The test recorder is switched off completely in Kinect mode.
+
+THE HELPER'S LOG
+Text only (never pictures): %LOCALAPPDATA%\WandPlayKinect\helper.log
+check-kinect.bat shows its last lines. Starting the helper twice just opens
+the game window again.
 
 IF THE KINECT DROPS OUT
 A bumped cable, the power plug, or Windows resetting the USB port: the helper

@@ -24,6 +24,9 @@ canvas#c{position:fixed;inset:0;display:block}
 #go svg{width:58%;height:58%}
 @keyframes pulse{50%{transform:scale(1.07)}}
 @media (prefers-reduced-motion:reduce){#go{animation:none}}
+body.kin #note{font-size:22px;max-width:min(90vw,900px)}
+#pauseOv{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,8,40,.55);color:#fff;font:600 22px system-ui,sans-serif;cursor:pointer}#pauseOv[hidden]{display:none}#pauseOv div{font-size:min(30vmin,200px);line-height:1}
+body.nocur,body.nocur *{cursor:none!important}
 #start p{margin:0 20px;color:#fff;text-align:center;max-width:560px;font-size:15px;text-shadow:0 1px 3px #000}
 #recBar{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);z-index:9;display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.65);color:#fff;font:bold 15px -apple-system,system-ui,sans-serif;padding:6px 8px 6px 12px;border-radius:22px}
 #recBar[hidden],.rov[hidden],#recRow[hidden],#recRow [hidden],#recView[hidden]{display:none}
@@ -79,6 +82,7 @@ canvas#c{position:fixed;inset:0;display:block}
 <canvas id="c"></canvas>
 <div id="sa"></div>
 <div id="note"></div>
+<div id="pauseOv" hidden><div>⏸</div><p>Paused · press Space (or click) to play</p></div>
 <button id="camBtn" type="button">📷 Tap to turn on camera</button>
 <canvas id="sil" width="160" height="120"></canvas>
 <video id="cam" playsinline muted autoplay></video>
@@ -129,7 +133,10 @@ canvas#c{position:fixed;inset:0;display:block}
    <button id="kinSwap" type="button">🔁 Switch wand player</button>
    <button id="kinAim" type="button">🎯 Aim the Kinect</button>
    <button id="kinCheckB" type="button">🔍 Kinect check</button>
+   <button class="tg" data-k="kwhole">🧍 Whole body plays</button>
+   <button class="tg" data-k="kgames">🌟 Body games in the mix</button>
   </div>
+  <p class="stat" id="kinKeys" hidden>On the PC keyboard: Space pause · N next game · S settings · C Kinect check · F full screen · G goodnight · M sound · + / − volume · H this list</p>
   <h3>Game</h3>
   <div class="seg" data-k="mode"><button data-v="letters">🔤 Letters + play</button><button data-v="free">🎈 Free play</button></div>
   <div class="row" id="scenes"></div>
@@ -149,6 +156,11 @@ canvas#c{position:fixed;inset:0;display:block}
    <h3>Goodnight after</h3>
    <div class="seg" data-k="timer" data-num="1"><button data-v="0">No limit</button><button data-v="15">15 min</button><button data-v="30">30 min</button><button data-v="45">45 min</button><button data-v="60">60 min</button></div>
    <div class="row"><span class="stat" id="timeLeft"></span><button id="keep">Restart play time</button></div>
+   <h3>Most play in a day</h3>
+   <div class="seg" data-k="dayMax" data-num="1"><button data-v="0">No limit</button><button data-v="30">30 min</button><button data-v="45">45 min</button><button data-v="60">1 hour</button><button data-v="90">1½ hours</button></div>
+   <h3>No play after</h3>
+   <div class="seg" data-k="bed" data-num="1"><button data-v="0">Any time</button><button data-v="1080">6 pm</button><button data-v="1110">6:30 pm</button><button data-v="1140">7 pm</button><button data-v="1170">7:30 pm</button><button data-v="1200">8 pm</button></div>
+   <p class="stat">Doctors suggest about an hour a day for 2 to 5 year olds, played together, and no screens in the hour before bed. When either one is reached, the game says goodnight.</p>
    <h3>Start at letter</h3>
    <div class="row" id="letterPick"></div>
    <h3>Wand tuning</h3>
@@ -179,20 +191,20 @@ canvas#c{position:fixed;inset:0;display:block}
 <script>
 {
 'use strict';
-const VER='v40';
+const VER='v41';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
 const rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>v<a?a:v>b?b:v, dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
 const pick=a=>a[(Math.random()*a.length)|0];
-const DPR_MAX=Math.min(window.devicePixelRatio||1,1.5),DPR_STEPS=[1.5,1.25,1,0.85].filter(v=>v<=DPR_MAX);if(!DPR_STEPS.length)DPR_STEPS.push(DPR_MAX);
+const DPR_MAX=Math.min(window.devicePixelRatio||1,/[?&]kinect\b/.test(location.search)?2:1.5),DPR_STEPS=[1.5,1.25,1,0.85].filter(v=>v<=DPR_MAX);if(!DPR_STEPS.length)DPR_STEPS.push(DPR_MAX);
 let W=1,H=1,DPR=DPR_STEPS[Math.min(1,DPR_STEPS.length-1)],   // start one step down; step up only when there is room
 U=8,SA={l:0,t:0,r:0,b:0};
 let time=0, NOW=performance.now(), started=false, paused=false;
 
 /* ---------- settings ---------- */
 const STORE='wanderfull-wandplay-v1';
-const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true,kbody:true},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
+const S=Object.assign({thr:205,reach:1.7,mirror:true,facing:'user',useCam:true,vol:0.8,music:true,timer:30,test:false,stars:0,friends:0,mode:'letters',letter:0,lettersDone:0,ease:'easy',speech:true,torch:true,glow:false,ai:false,autoThr:true,player:'both',thermal:'corner',irTip:false,wandMode:'tip',handHelp:true,kbody:true,kwhole:true,kgames:true,bed:0,dayMax:0},(()=>{try{return JSON.parse(localStorage.getItem(STORE))||{}}catch(e){return {}}})());
 let saveT=0;
 if(!S.mir27){S.mir27=1;S.mirror=true;}   // the camera faces the player: mirrored is always right; undo any old accidental flip
 // v34: the screen glow is no longer switched on by itself (v33 did; it read as a stray white bar): it is off again until chosen in Screen light
@@ -343,7 +355,7 @@ const MSTY=[
 function clap(t,M,v){noise(t,0.09,1800,1300,1.4,v,M);noise(t+0.012,0.07,2400,1600,1.6,v*0.45,M);}
 function music(){
   if(!A.c||!S.music)return;const c=A.c;
-  if(A.mus){const tgt=A.talkUntil&&c.currentTime<A.talkUntil?0.18:0.5;A.mus.gain.value+=(tgt-A.mus.gain.value)*0.15;}   // duck under the voice
+  if(A.mus){const tgt=A.talkUntil&&c.currentTime<A.talkUntil?0.18:started&&scene!==goodnight&&(calmLeft()<120||(KIN&&KN.away))?0.3:0.5;A.mus.gain.value+=(tgt-A.mus.gain.value)*0.15;}   // duck under the voice
   if(c.currentTime<A.next-0.15)return;
   const t=Math.max(A.next,c.currentTime+0.05);
   const sc=scene||{};
@@ -525,8 +537,46 @@ function kinStat2(){if(!KN.ws||KN.ws.readyState!==1)return ' · Kinect: '+(KN.er
    stands, which picture edges cut them off, the motor's tilt and how much sunlight it sees. The game asks it to switch
    the wand player or re-aim the motor. Body moves (jump, both arms up, squat) cast spells. */
 KN.send=c=>{try{if(KN.ws&&KN.ws.readyState===1)KN.ws.send(c);}catch(e){}};
-function kinMsg(m){const now=performance.now();KN.m=m;KN.mAt=now;KN.j=m.j||null;KN.j2=m.j2||null;if(m.mv||m.tilt!==KN.tilt0){KN.bm=null;KN.tilt0=m.tilt;}   // the motor moving shifts every joint: learn the standing levels again
+function kinMsg(m){const now=performance.now();KN.m=m;KN.mAt=now;kinCare(m,now);KN.j=m.j||null;KN.j2=m.j2||null;if(m.mv||m.tilt!==KN.tilt0){KN.bm=null;KN.tilt0=m.tilt;}   // the motor moving shifts every joint: learn the standing levels again
   kinBody(m);if(m.j)kinMoves(m.j,m.id,now);else KN.bm=null;kinWatch(m,now);}
+/* ---------- v41: looking after the child: too close to the TV, nobody there, high fives, the helper's age ---------- */
+KN.cnt={};const KIN_HELPER=41;
+function kinCare(m,now){
+  if(!KN.vSaid&&m.kin!==0&&(m.v||0)<KIN_HELPER&&started){KN.vSaid=1;showNote('The Kinect helper on this PC is older than the game. For the newest fixes, download wand-play-kinect.zip again from the Kinect guide page.',10);}
+  const j=m.j,live=m.kin!==0;
+  // too close: little ones run at the TV. Dim the game and ask him to step back to the magic spot.
+  const z=j&&m.z?m.z:9;if(z<0.95){KN.closeT=KN.closeT||now;if(now-KN.closeT>700)KN.tooClose=true;}else if(z>1.15||!j){KN.closeT=0;KN.tooClose=false;}
+  if(KN.tooClose&&started&&!paused&&now>(KN.backSaid||0)){KN.backSaid=now+8000;say(LINES.misc.back,true);}
+  // nobody there: stop counting play time, and say hello when he comes back
+  if(j)KN.seenAt=now;const away=live&&KN.seenAt&&now-KN.seenAt>15000;
+  if(KN.away&&j&&started&&!paused){KN.away=false;if(scene!==goodnight)setTimeout(()=>chatter(LINES.misc.welcome),300);}else if(away)KN.away=true;
+  // a high five (or holding hands) between the two people in view
+  const j2=m.j2;if(j&&j2&&started&&!paused&&now>(KN.teamAt||0)){let hit=null;for(const a of ['HandLeft','HandRight'])for(const b of ['HandLeft','HandRight']){const p=j[a],q=j2[b];if(p&&q&&p[3]>0&&q[3]>0&&Math.hypot(p[4]-q[4],p[5]-q[5],p[2]-q[2])<0.15)hit=p;}
+    if(hit){KN.teamAt=now+8000;const c=kinFit(hit[0],hit[1]);emit(c.x,c.y,30,{k:'heart',hue:340,smin:15,smax:45});sfx.fanfare();KN.cnt.team=(KN.cnt.team||0)+1;dayAdd('team',1);talkCool=Math.max(talkCool,NOW+4000);say(LINES.misc.team);}}}
+// a small child in view (or "Little kid" chosen): bigger touch areas in the body games, so little arms reach
+function littleOne(){if(S.player==='little')return true;if(S.player==='big')return false;const j=KN.j;if(!j||!j.Head||!j.AnkleLeft||!j.AnkleRight||NOW-KN.mAt>1000)return false;
+  const h=j.Head[5]-Math.min(j.AnkleLeft[5],j.AnkleRight[5])+0.15;KN.ht=KN.ht?KN.ht*0.95+h*0.05:h;return KN.ht<1.15;}
+// where a point of the Kinect's picture (0..1) is on the screen when the picture fills the screen (the body view, the body games)
+function kinFit(x,y){const sc=Math.max(W/160,H/120),ox=(W-160*sc)/2,oy=(H-120*sc)/2;return {x:ox+(S.mirror?1-x:x)*160*sc,y:oy+y*120*sc};}
+// v41: whole-body play: hands, feet and heads of everyone in view touch things in the games (the wand still does the magic)
+const BODY_KEYS=['HandLeft','HandRight','AnkleLeft','AnkleRight','Head'],bodyW=new Map();
+function bodyTouchOn(){return KIN&&S.kwhole!==false&&started&&!paused&&!trans&&scene&&!scene.body&&scene!==letters&&scene!==goodnight&&scene!==laser&&KN.mAt&&NOW-KN.mAt<400;}
+function bodyParts(){const out=[];if(!KN.mAt||NOW-KN.mAt>400)return out;const wk=FU.hand&&NOW-FU.handAt<1000?(FU.hand.side==='L'?'HandLeft':'HandRight'):'';
+  [KN.j,KN.j2].forEach((j,pi)=>{if(!j)return;for(const k of BODY_KEYS){const q=j[k];if(!q||q[3]<1)continue;const c=kinFit(q[0],q[1]);if(k.startsWith('Ankle'))c.y+=2*U;out.push({id:pi+k,x:c.x,y:c.y,wand:pi===0&&k===wk,foot:k.startsWith('Ankle'),head:k==='Head',p:pi});}});return out;}
+function bodyTouch(dt){if(!bodyTouchOn()){bodyW.clear();return;}const seen=new Set();
+  for(const b of bodyParts()){let w=bodyW.get(b.id);if(!w){w=makeWand('body',b.p?320:190);w.x=w.lx=b.x;w.y=w.ly=b.y;bodyW.set(b.id,w);}w.x=w.x+(b.x-w.x)*0.6;w.y=w.y+(b.y-w.y)*0.6;w.mv=dist(w.lx,w.ly,w.x,w.y);w.active=true;w.wand=b.wand;w.foot=b.foot;w.head=b.head;seen.add(b.id);
+    if(w.mv>1.5*U)lastAct=time;try{scene.hover(w,dt);}catch(e){}w.lx=w.x;w.ly=w.y;}
+  for(const k of [...bodyW.keys()])if(!seen.has(k))bodyW.delete(k);}
+function drawBodyDots(){if(!bodyTouchOn())return;ctx.save();
+  for(const w of bodyW.values()){if(w.wand||w.head)continue;const r=(w.foot?2.6:2.2)*U*(littleOne()?1.2:1),h=w.hue+(time*40)%40;
+    ctx.fillStyle=`hsla(${h},100%,62%,.55)`;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=0.45*U;ctx.beginPath();ctx.arc(w.x,w.y,r,0,TAU);ctx.fill();ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(w.x-r*0.3,w.y-r*0.3,r*0.25,0,TAU);ctx.fill();}
+  ctx.restore();}
+// the move he just did, as a picture (he can't read yet), and the "step back" cover
+function drawKinOver(dt){if(!KIN)return;
+  if(KN.party>NOW&&started&&!(scene&&scene.body)){bmUpdate(dt);BM.moving=Math.max(BM.moving,40);bmSparkle(10);for(let i=0;i<3;i++){ctx.fillStyle=`hsla(${(time*120+i*120)%360},100%,60%,.08)`;ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W*(0.2+i*0.3)+Math.sin(time*2+i)*15*U,H);ctx.lineTo(W*(0.3+i*0.3)+Math.sin(time*2+i)*15*U,H);ctx.fill();}}const b=KN.badge;if(b){b.t+=dt;if(b.t>1.3)KN.badge=null;else{const e=Math.min(1,b.t/0.15),a=b.t>1?1-(b.t-1)/0.3:1;ctx.save();ctx.globalAlpha=a;ctx.font=`${9*U*e}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(b.e,W/2,SA.t+9*U-b.t*3*U);ctx.restore();}}
+  if(KN.tooClose&&started){ctx.fillStyle='rgba(10,8,30,.62)';ctx.fillRect(0,0,W,H);ctx.save();ctx.font=`${12*U}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';const k=Math.sin(time*4)*2*U;
+    ctx.fillText('👣',W/2,H*0.45+k);ctx.font=`bold ${4*U}px sans-serif`;ctx.fillStyle='#ffe14d';ctx.fillText('⬇  ⬇  ⬇',W/2,H*0.68-k);ctx.restore();}}
 // plain-words advice from what the Kinect sees
 function kinHint(){const m=KN.m;if(!m||performance.now()-KN.mAt>1500)return '';const c=m.clip||'',o=[];
   if(m.kin===0)return ' · '+(m.why||'the Kinect is not sending pictures');   // v40: the helper runs, but the Kinect itself is unplugged or not ready
@@ -555,21 +605,38 @@ function kinMoves(j,id,now){if(S.kbody===false)return;const g=k=>j[k]&&j[k][3]>0
   let B=KN.bm;if(!B||B.id!==id){B=KN.bm={id,n:0,hipY:hip[5],floor:ank,leg:leg||0.5,up:0,sq:0,jumpAt:0,upAt:0,sqAt:0,last:now,lastY:hip[5]};}
   const dt=Math.max(1,now-B.last),vy=(hip[5]-B.lastY)/dt*1000;B.last=now;B.lastY=hip[5];B.n++;
   const rise=hip[5]-B.hipY,feet=ank!=null&&B.floor!=null?ank-B.floor:null;
-  const jump=rise>0.08&&(feet==null||feet>0.05),up=hL&&hR&&hL[5]>head[5]+0.05&&hR[5]>head[5]+0.05,squat=leg!=null&&B.leg>0.25&&leg<0.62*B.leg;
+  // v41: sized to the player: a small child's little hop counts (their legs are half as long as a grown-up's)
+  const jT=clamp(0.12*B.leg,0.04,0.08),fT=clamp(0.07*B.leg,0.025,0.05);
+  const jump=rise>jT&&(feet==null||feet>fT),up=hL&&hR&&hL[5]>head[5]+0.05&&hR[5]>head[5]+0.05,squat=leg!=null&&B.leg>0.15&&leg<0.62*B.leg;
   B.rise=rise;B.feet=feet;B.upM=hL&&hR?Math.min(hL[5],hR[5])-head[5]:null;B.legR=leg!=null&&B.leg>0.25?leg/B.leg:null;   // v39: shown on the Kinect check screen
   // the standing levels follow the player slowly, and only while they are not doing a move
   if(!jump&&!squat&&Math.abs(vy)<0.4){B.hipY+=(hip[5]-B.hipY)*0.08;if(ank!=null)B.floor=B.floor==null?ank:B.floor+(ank-B.floor)*0.08;if(leg!=null)B.leg+=(leg-B.leg)*(leg>B.leg?0.15:0.01);}
   if(B.n<30)return;   // about a second to learn how the player stands
   if(jump&&now-B.jumpAt>1200){B.jumpAt=now;kinFire('wave',j,'jump');}
   B.up=up?(B.up||now):0;if(B.up&&now-B.up>200&&now-B.upAt>1500){B.upAt=now;B.up=0;kinFire('circle',j,'up');}
-  B.sq=squat?(B.sq||now):0;if(B.sq&&now-B.sq>150&&now-B.sqAt>1500){B.sqAt=now;B.sq=0;kinFire('fall',j,'squat');}}
+  B.sq=squat?(B.sq||now):0;if(B.sq&&now-B.sq>150&&now-B.sqAt>1500){B.sqAt=now;B.sq=0;kinFire('fall',j,'squat');}
+  // v41: a clap (both hands meet after being apart) and a push (the wand hand thrust toward the TV)
+  if(hL&&hR){const d=Math.hypot(hL[4]-hR[4],hL[5]-hR[5],hL[2]-hR[2]);if(d>0.3)B.apartAt=now;
+    if(d<0.13&&B.apartAt&&now-B.apartAt<700&&now-(B.clapAt||0)>900){B.clapAt=now;B.apartAt=0;kinFire('point',j,'clap');}}
+  const sh=g('ShoulderCenter'),wk=FU.hand&&FU.hand.side==='L'?'HandLeft':'HandRight',wh=g(wk);
+  if(wh&&sh){const pz=B.pz,pt=B.pt;B.pz=wh[2];B.pt=now;if(pz!=null&&now-pt<120){const v=(wh[2]-pz)/(now-pt)*1000;B.pv=(B.pv||0)*0.5+v*0.5;
+      if(B.pv<-1.1&&sh[2]-wh[2]>0.3&&now-(B.pushAt||0)>1200){B.pushAt=now;kinFire('point',j,'push');}}}}
 const kinW={cool:0,hist:[],pend:null,x:0,y:0};
-function kinFire(type,j,move){recEv('body',move);KN.lastMove={move,at:performance.now()};if(!started||paused||trans||scene===letters||scene===goodnight)return;
+const MOVE_E={jump:'🦘',up:'🙌',squat:'🐸',clap:'👏',push:'✋'};
+function kinFire(type,j,move){recEv('body',move);KN.lastMove={move,at:performance.now()};
+  if(!started){if(move==='up'&&KIN&&$('start').style.display!=='none')$('go').click();return;}   // v41: on the TV, raising both hands starts the game
+  if(paused||trans||scene===letters||scene===goodnight)return;
+  // v41: count it (for the grown-up), show it, and sometimes say it
+  KN.cnt[move]=(KN.cnt[move]||0)+1;dayAdd(move,1);KN.badge={e:MOVE_E[move]||'⭐',t:0};
+  if(scene!==copy&&NOW>(KN.moveTalk||0)&&Math.random()<0.6){KN.moveTalk=NOW+9000;talkCool=Math.max(talkCool,NOW+4000);chatter(pick(LINES.moves[move]||LINES.praise));}
+  if(move==='clap'||move==='push'){const p=move==='push'?mainWand():null,hL=j.HandLeft,c=p&&p.active?{x:p.x,y:p.y}:hL?kinFit(hL[0],hL[1]):{x:W/2,y:H/2};
+    if(move==='clap'){if(A.c)clap(now(),A.m,0.5);}else sfx.whoosh();emit(c.x,c.y,26,{k:move==='clap'?'star':'spark',hue:move==='clap'?50:200,smin:15,smax:45});lastAct=time;
+    fire({type:'point',x:c.x,y:c.y,r:10*U},kinW);return;}
   const hp=j.HipCenter,c=camToScreen({x:hp[0],y:hp[1]}),x=clamp(c.x,0.15*W,0.85*W);kinW.x=x;kinW.y=H/2;
   if(move==='jump'){for(let i=0;i<5;i++)emit(rnd(0.1,0.9)*W,H-SA.b-2*U,8,{k:'star',hue:rnd(0,360),angle:-Math.PI/2,spread:0.5,smin:30,smax:70,g:20,szmin:1,szmax:2});}
   else if(move==='up'){for(let i=0;i<30;i++)emit(rnd(0.05,0.95)*W,rnd(-5,0),1,{k:'star',hue:50,hj:40,angle:Math.PI/2,spread:0.3,smin:20,smax:40,szmin:1,szmax:2});}
   else{for(let i=0;i<24;i++)emit(rnd(0.1,0.9)*W,H-SA.b,1,{k:'bubble',hue:rnd(180,300),angle:-Math.PI/2,spread:0.4,smin:10,smax:30,g:-6,lmin:1,lmax:2});}
-  sfx.chime(move==='jump'?7:move==='up'?9:4,0.15);lastAct=time;
+  if(move==='jump')sfx.boing();else if(move==='up')sfx.arp(true);else sfx.arp(false);sfx.chime(move==='jump'?7:move==='up'?9:4,0.15);lastAct=time;
   fire({type,x:type==='circle'?W/2:x,y:type==='fall'?H*0.3:H/2,r:14*U},kinW);}
 // "Hands play" with the Kinect: a raised free hand (the wand player's other hand, or a second player's hands) is a pointer too
 function kinHands(){const life=400,used=[false,false];
@@ -611,7 +678,12 @@ function kinCheck(){const c=$('kcCv'),x=c.getContext('2d'),Wc=640,Hc=480,now=per
   let h=`<h4>Helper</h4><div>${conn}</div>`;
   if(m&&m.kin===0&&now-KN.mAt<3000)h+=`<div>${no(m.why||'The Kinect is not sending pictures.')}</div><div>The helper picks it up again by itself.</div>`;
   if(fresh&&m.kin!==0){h+=`<h4>Player</h4><div>${m.j?ok('tracked'):no(m.n?'someone there, not tracked yet':'nobody seen')} · people seen: ${m.n|0}</div>`+
-    (m.j?`<div>Distance: ${m.z.toFixed(2)} m (${(m.z*3.28).toFixed(1)} ft) ${m.z<1.1?no('too close'):m.z>3.6?no('far'):ok('good')}</div><div>Cut off at: ${cl?no(cl.replace('T','top ').replace('B','bottom ').replace('L','left ').replace('R','right ')):ok('nothing')}</div>`:'')+
+    (m.j?`<div>Distance: ${m.z.toFixed(2)} m (${(m.z*3.28).toFixed(1)} ft) ${m.z<1.1?no('too close'):m.z>3.6?no('far'):ok('good')}</div>`+
+      // v41: where the magic spot is (1.6 to 2.6 m), and how tall the player looks: small children need the Kinect low and tilted down
+      `<div class="kcBar" title="0.5 to 4 m"><i style="left:${(1.6-0.5)/3.5*100}%;width:${1/3.5*100}%;background:#2c7a45;position:absolute;height:100%"></i><b style="left:${clamp((m.z-0.5)/3.5,0,1)*100}%;background:#fff;width:4px"></b></div><div style="color:#bdb6e0">Green = the magic spot (1.6 to 2.6 m). A tape mark on the floor there helps.</div>`+
+      (()=>{const j=m.j,ht=j.Head&&j.AnkleLeft&&j.AnkleRight?j.Head[5]-Math.min(j.AnkleLeft[5],j.AnkleRight[5])+0.15:null;if(ht==null)return '';
+        return `<div>Player looks about ${Math.round(ht*100)} cm (${Math.round(ht*39.4)} in) tall${ht<1.05?' · '+no('small player: put the Kinect lower (about knee to waist height, below the TV) and let it tilt down'):''}</div>`;})()+
+      `<div>Cut off at: ${cl?no(cl.replace('T','top ').replace('B','bottom ').replace('L','left ').replace('R','right ')):ok('nothing')}</div>`:'')+
     `<div>Motor tilt: ${m.tilt}°${m.aim?' (aiming…)':''}${m.mv?' (moving)':''} · Sunlight: ${m.sun>0.02?no((m.sun*100).toFixed(1)+'% (too much)'):ok((m.sun*100).toFixed(1)+'%')}</div>`;}
   h+=`<h4>Wand</h4><div>Following: ${FU.src==='tip'?ok('the tip'):FU.src==='hand'?'the wand hand (tip not seen)':FU.src==='stick'?'the wand stick':no('nothing yet')}${FU.hand&&FU.hand.side?' · wand hand: '+(FU.hand.side==='L'?'left':'right'):''}</div>`+
     `<div>Bright spots: ${bl.length} · ignored: ${ign} · lamps learned: ${(T.bans||[]).length}${T.trk?' · tip size '+T.trk.n+' px':''}</div>`+
@@ -656,7 +728,7 @@ function lightHint(){if(KIN||!T.on||!T.p99)return '';if(T.bans&&T.bans.length)re
 function camLive(){return T.on&&!!T.stream&&(!T.track||T.track.readyState==='live')&&NOW-(T.lastFrameAt||-1e9)<1500;}
 function camVis(){
   if(T.on&&T.track&&T.track.readyState==='ended'){camStop();if(S.useCam&&document.visibilityState==='visible')setTimeout(()=>{if(S.useCam&&!T.on)camStart();},800);}
-  const d=camLive()&&S.thermal!=='off'&&!S.test&&scene!==shadow?'block':'none';if(silC.style.display!==d)silC.style.display=d;   // v34: test mode shows its own camera view: one view only
+  const d=camLive()&&S.thermal!=='off'&&!S.test&&!(scene&&scene.body)?'block':'none';if(silC.style.display!==d)silC.style.display=d;   // v34: test mode shows its own camera view: one view only
 }
 function camStatus(){
   if(!T.starting)return;const sec=(NOW-T.starting)/1000;
@@ -1170,7 +1242,7 @@ function drawJar(){const J=jarPos(),s=1+jarB*0.18*Math.sin(jarB*20);ctx.save();c
   const lv=(S.stars%10)/10;if(lv>0){ctx.save();ctx.beginPath();ctx.rect(-w/2,h/2-h*lv,w,h*lv);ctx.clip();ctx.fillStyle='#ffd23d';ctx.beginPath();ctx.roundRect?ctx.roundRect(-w/2,-h/2,w,h,2.5*U):ctx.rect(-w/2,-h/2,w,h);ctx.fill();ctx.restore();}
   ctx.beginPath();ctx.roundRect?ctx.roundRect(-w/2,-h/2,w,h,2.5*U):ctx.rect(-w/2,-h/2,w,h);ctx.stroke();ctx.fillStyle='#c98a4b';ctx.fillRect(-w*0.42,-h/2-1.6*U,w*0.84,2*U);
   ctx.fillStyle='#fff';starPath(0,0,2.4*U,time);ctx.fill();ctx.restore();}
-function celebrate(){sfx.fanfare();for(let i=0;i<70;i++)emit(rnd(0,W),-10,1,{k:'conf',angle:Math.PI/2,spread:0.6,smin:10,smax:30,g:14,lmin:2,lmax:3.2,drag:0.6});S.friends=Math.min(S.friends+1,40);newFriend={t:0,i:S.friends-1};friendB=1;saveT=1;if(NOW>(window.__friendCool||0)){window.__friendCool=NOW+60000;setTimeout(()=>chatter(LINES.friend),900);}}
+function celebrate(){if(KIN)KN.party=NOW+6000;sfx.fanfare();for(let i=0;i<70;i++)emit(rnd(0,W),-10,1,{k:'conf',angle:Math.PI/2,spread:0.6,smin:10,smax:30,g:14,lmin:2,lmax:3.2,drag:0.6});S.friends=Math.min(S.friends+1,40);newFriend={t:0,i:S.friends-1};friendB=1;saveT=1;if(NOW>(window.__friendCool||0)){window.__friendCool=NOW+60000;setTimeout(()=>chatter(LINES.friend),900);}}
 function friendSlot(i,n){const show=Math.min(n,8),start=n-show,k=i-start;return {x:SA.l+6*U+k*7*U,y:H-SA.b-4.2*U,r:2.8*U};}
 function drawFriends(){const n=S.friends;if(!n)return;const show=Math.min(n,8);
   for(let i=n-show;i<n;i++){if(newFriend&&newFriend.i===i)continue;const s=friendSlot(i,n);const b=Math.abs(Math.sin(time*3+i))*friendB*3*U+(friendNear[i]>0?Math.abs(Math.sin(time*12))*2*U:0);creature(s.x,s.y-b,s.r,i%4,(i*67+20)%360,friendNear[i]>0?'joy':'happy',i);}
@@ -1400,6 +1472,7 @@ const goodnight={root:0,slow:true,goal:1e9,
   hover(w){if(w.mv>U&&Math.random()<0.15)emit(w.x,w.y,2,{hue:220,smin:3,smax:8});},
   cast(g){emit(g.x,g.y,10,{hue:220,smin:6,smax:16});sfx.chime(3,0.06);},
   draw(){sky('#070b26','#22184a');ctx.fillStyle='#fff3b8';const mx=W*0.5,my=H*0.25;ctx.fillStyle='rgba(255,246,200,.15)';ctx.beginPath();ctx.arc(mx,my,14*U,0,TAU);ctx.fill();ctx.fillStyle='#fff3b8';ctx.beginPath();ctx.arc(mx,my,9*U,0,TAU);ctx.fill();face(mx,my,9*U,'sleep',0);
+    if(KIN&&bmOk()){bmUpdate(0);bmDraw(0.18,false);}
     hill('#151d45',H*0.8,2*U,0.9,1);const n=Math.max(1,Math.min(S.friends,5));for(let i=0;i<n;i++){const p=this.pos(i,n),b=1+Math.sin(time*1.5+i)*0.03;ctx.save();ctx.translate(p.x,p.y);ctx.scale(b,1/b);creature(0,0,6*U,i%4,(i*67+20)%360,'sleep',i);ctx.restore();}},
   demoTarget(){return null;}
 };
@@ -1490,7 +1563,7 @@ const letters={root:1,goal:1e9,
     }else{for(const it of this.items){it.vy+=40*U*dt;it.x+=it.vx*dt;it.y+=it.vy*dt;it.rot+=it.vr*dt;if(it.y>H-it.r-SA.b){it.y=H-it.r-SA.b;it.vy=-Math.abs(it.vy)*0.82-8*U;}if(it.x<it.r){it.x=it.r;it.vx=Math.abs(it.vx);}if(it.x>W-it.r){it.x=W-it.r;it.vx=-Math.abs(it.vx);}it.near=Math.max(0,it.near-dt*3);}
       const said=!CLIP.prioPending&&!(CLIP.prio&&A.c&&A.c.currentTime<CLIP.prio);if(this.t>12||(said&&(this.t>8||(this.t>3&&!this.items.length))))this.next();}},
   next(){S.letter=(this.i+1)%26;S.lettersDone=(S.lettersDone||0)+1;saveT=1;
-    if(S.mode==='letters'&&S.lettersDone%(S.player==='little'?2:S.player==='big'?4:3)===0){goScene(breakIdx);breakIdx=(breakIdx+1)%ROT_N;return;}
+    if(S.mode==='letters'&&S.lettersDone%(S.player==='little'?2:S.player==='big'?4:3)===0){if(SCENES[breakIdx].body&&(S.kgames===false||!bmOk()))breakIdx=nextIdx(breakIdx);goScene(breakIdx);breakIdx=nextIdx(breakIdx);return;}
     this.i=S.letter;this.state='swap';this.t=0;sfx.whoosh();this.setup(true);},
   hover(w){if(this.state==='trace'){const s=this.strokes[this.si];if(!s)return;const tol=this.tol(),look=Math.round(16*U/(1.1*U));let best=-1;
       // Move the star to the path point nearest the wand, only forward, and only while the wand moves the way the stroke goes.
@@ -1742,46 +1815,178 @@ const carwash={root:0,goal:10,
   demoTarget(){const m=this.mud.find(q=>q.a>0);if(!m||this.car.st!=='wash')return null;const s=this.size();return {x:this.car.x+m.dx*s,y:H*0.55+m.dy*s};}
 };
 
-// 19. Magic shadow (Kinect only): his own glowing outline on the screen, from the Kinect's depth camera. Stars fall and
-// bubbles float up; any part of him (a hand, a head, a foot) catches them, and so does the wand. Outline only: never a picture.
-const shadow={root:2,goal:20,
-  enter(){this.score=0;this.s=[];this.spawnT=0;this.hue=200;},
-  spawn(x,up){if(this.s.length>=24)return;const big=Math.random()<0.12;this.s.push({x:x!=null?x:rnd(0.08,0.92)*W,y:up?H+8*U:-8*U,vy:(up?-1:1)*rnd(7,12)*U,vx:rnd(-2,2)*U,r:(big?8:rnd(4.5,6.5))*U,rot:rnd(0,TAU),vr:rnd(-1,1),hue:pick([50,40,55,300,190]),big,bub:up});},
-  // where the outline lands on the screen: the Kinect's view, filling the screen, mirrored like the game
-  fit(){const sc=Math.max(W/160,H/120);return {sc,ox:(W-160*sc)/2,oy:(H-120*sc)/2};},
-  body(x,y){if(!AI.mask||NOW-AI.maskT>500)return 0;const f=this.fit();let mx=Math.floor((x-f.ox)/f.sc),my=Math.floor((y-f.oy)/f.sc);if(S.mirror)mx=159-mx;
-    if(mx<0||my<0||mx>159||my>119)return 0;return AI.mask[my*160+mx];},
-  touch(o){const r=o.r*0.8;for(const [dx,dy] of [[0,0],[r,0],[-r,0],[0,r],[0,-r]])if(this.body(o.x+dx,o.y+dy))return true;return false;},
-  catch(o){this.s.splice(this.s.indexOf(o),1);sfx.chime(6+((Math.random()*7)|0),0.2);emit(o.x,o.y,o.big?26:14,{k:o.bub?'bubble':'star',hue:o.hue,smin:8,smax:26,lmin:0.5,lmax:1});addStar(o.x,o.y);if(o.big)addStar(o.x,o.y);this.score++;},
-  update(dt){this.hue=(this.hue+dt*25)%360;this.spawnT-=dt;if(this.s.length<12&&this.spawnT<=0){this.spawn(null,Math.random()<0.3);this.spawnT=rnd(0.35,0.8);}
+/* ---------- v41: the body games (Kinect only). They all use the Kinect's depth outline of the people in view: never a picture.
+   BM keeps one outline drawing per frame for all of them, plus where the body just moved (for paint, sparkles and shaking off snow). */
+const BM={t:0,cv:null,im:null,prev:null,mot:null,hue:200,moving:0};
+function bmOk(){return !!(AI.mask&&NOW-AI.maskT<500);}
+function bmFit(){const sc=Math.max(W/160,H/120);return {sc,ox:(W-160*sc)/2,oy:(H-120*sc)/2};}
+function bmIdx(x,y){const f=bmFit();let mx=Math.floor((x-f.ox)/f.sc),my=Math.floor((y-f.oy)/f.sc);if(S.mirror)mx=159-mx;if(mx<0||my<0||mx>159||my>119)return -1;return my*160+mx;}
+function bodyAt(x,y){if(!bmOk())return 0;const i=bmIdx(x,y);return i<0?0:AI.mask[i];}
+function motionAt(x,y){if(!bmOk()||!BM.mot)return 0;const i=bmIdx(x,y);return i<0?0:BM.mot[i];}
+// a round thing touches a body when any of 9 points on it is on the outline (a bit bigger for the littlest)
+function bodyHits(x,y,r){r*=littleOne()?1.25:1;if(bodyAt(x,y))return true;for(let k=0;k<8;k++){const a=k*TAU/8;if(bodyAt(x+Math.cos(a)*r,y+Math.sin(a)*r))return true;}return false;}
+function bmUpdate(dt){BM.hue=(BM.hue+dt*25)%360;if(!bmOk()||BM.t===AI.maskT)return;BM.t=AI.maskT;const mk=AI.mask;
+  if(!BM.prev){BM.prev=new Uint8Array(19200);BM.mot=new Float32Array(19200);}let mv=0;
+  for(let i=0;i<19200;i++){const on=mk[i]?1:0,was=BM.prev[i]?1:0;let m=BM.mot[i]*0.8;if(on!==was){m=1;if(on)mv++;}BM.mot[i]=m;BM.prev[i]=mk[i];}
+  BM.moving=BM.moving*0.7+mv*0.3;BM.dirty=true;}
+// draw the outline: the wand player in a changing colour, anyone else in soft lilac
+function bmDraw(alpha,glow){if(!bmOk())return false;const c=BM.cv||(BM.cv=document.createElement('canvas'));
+  if(BM.dirty||!BM.im){c.width=160;c.height=120;const cx=c.getContext('2d'),im=BM.im||(BM.im=cx.createImageData(160,120)),d=im.data,mk=AI.mask,rgb=hsl2rgb(BM.hue/360,0.9,0.62);
+    for(let i=0,j=0;i<19200;i++,j+=4){const v=mk[i];if(v===255){d[j]=rgb[0];d[j+1]=rgb[1];d[j+2]=rgb[2];d[j+3]=235;}else if(v){d[j]=190;d[j+1]=150;d[j+2]=255;d[j+3]=200;}else d[j+3]=0;}cx.putImageData(im,0,0);BM.dirty=false;}
+  const f=bmFit();ctx.save();if(S.mirror){ctx.translate(W,0);ctx.scale(-1,1);}ctx.imageSmoothingEnabled=true;ctx.globalAlpha=alpha==null?1:alpha;
+  if(glow!==false){ctx.globalCompositeOperation='lighter';ctx.globalAlpha*=0.5;ctx.filter='blur(14px)';ctx.drawImage(c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.filter='none';ctx.globalAlpha=alpha==null?1:alpha;ctx.globalCompositeOperation='source-over';}
+  ctx.drawImage(c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.restore();return true;}
+// nobody in view yet: a friendly "come here" (footprints walking into the middle)
+function bmCome(){ctx.save();ctx.font=`${9*U}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';const k=(time*0.6)%1;ctx.globalAlpha=0.5+0.5*Math.sin(time*3);ctx.fillText('🧍',W/2,H*0.55);ctx.globalAlpha=1;
+  ctx.font=`${4*U}px ${EMOJI_FONT}`;for(let i=0;i<3;i++){const t=(k+i/3)%1;ctx.globalAlpha=1-t;ctx.fillText('👣',W/2,H*0.95-t*H*0.25);}ctx.restore();}
+// sparkles fly off whatever part of the body moves fast
+function bmSparkle(n){if(!BM.mot||BM.moving<25)return;for(let k=0;k<n;k++){const i=(Math.random()*19200)|0;if(BM.mot[i]>0.9&&AI.mask[i]){let mx=i%160,my=(i/160)|0;if(S.mirror)mx=159-mx;const f=bmFit();emit(f.ox+(mx+0.5)*f.sc,f.oy+(my+0.5)*f.sc,1,{hue:BM.hue,hj:40,smin:2,smax:10,lmin:0.4,lmax:0.8,szmin:0.6,szmax:1.2});}}}
+function bmWhoosh(){if(BM.moving>260&&NOW>(BM.wh||0)){BM.wh=NOW+1500;sfx.whoosh();}}
+
+// 19. Magic shadow: stars fall and bubbles float up; any part of him (a hand, a head, a foot) catches them, and so does the wand.
+// With two people in view, golden teamwork stars come too (worth three).
+const shadow={root:2,goal:20,body:true,
+  enter(){this.score=0;this.s=[];this.spawnT=0;},
+  spawn(x,up){if(this.s.length>=24)return;const two=KN.j&&KN.j2,gold=two&&Math.random()<0.15,big=!gold&&Math.random()<0.12;this.s.push({x:x!=null?x:rnd(0.08,0.92)*W,y:up?H+8*U:-8*U,vy:(up?-1:1)*rnd(7,12)*U*(1+Math.min(0.5,this.score/80)),vx:rnd(-2,2)*U,r:(gold?8.5:big?8:rnd(4.5,6.5))*U,rot:rnd(0,TAU),vr:rnd(-1,1),hue:gold?48:pick([50,40,55,300,190]),big,gold,bub:up&&!gold});},
+  catch(o){this.s.splice(this.s.indexOf(o),1);sfx.chime(6+((Math.random()*7)|0),0.2);emit(o.x,o.y,o.big||o.gold?26:14,{k:o.gold?'heart':o.bub?'bubble':'star',hue:o.hue,smin:8,smax:26,lmin:0.5,lmax:1});const n=o.gold?3:o.big?2:1;for(let i=0;i<n;i++)addStar(o.x,o.y);this.score+=o.gold?2:1;if(o.gold)sfx.fanfare();},
+  update(dt){bmUpdate(dt);bmSparkle(3);bmWhoosh();this.spawnT-=dt;if(this.s.length<12&&this.spawnT<=0){this.spawn(null,Math.random()<0.3);this.spawnT=rnd(0.35,0.8)/(1+Math.min(0.6,this.score/60));}
     for(const o of [...this.s]){o.y+=o.vy*dt;o.x+=o.vx*dt;o.rot+=o.vr*dt;if(o.y>H+12*U||o.y<-12*U){this.s.splice(this.s.indexOf(o),1);continue;}
-      if(o.y>0&&o.y<H&&this.touch(o))this.catch(o);}},
+      if(o.y>0&&o.y<H&&bodyHits(o.x,o.y,o.r*0.8))this.catch(o);}},
   hover(w){for(const o of [...this.s])if(dist(w.x,w.y,o.x,o.y)<o.r*1.4+2.5*U||(w.mv>U&&segDist(o.x,o.y,w.lx,w.ly,w.x,w.y)<o.r))this.catch(o);},
   cast(g){for(let i=0;i<16;i++)setTimeout(()=>{if(scene===shadow)this.spawn(null,i%3===0);},i*80);sfx.arp();this.score++;},
   draw(){sky('#0b1240','#2a1a5e');for(let i=0;i<40;i++){const x=(i*73%100)/100*W,y=(i*41%90)/100*H;ctx.fillStyle=`rgba(255,255,255,${0.2+0.2*Math.sin(time*3+i)})`;ctx.fillRect(x,y,2,2);}
-    const ok=AI.mask&&NOW-AI.maskT<500;
-    if(ok){const c=this.cv||(this.cv=document.createElement('canvas'));c.width=160;c.height=120;const cx=c.getContext('2d'),im=this.im||(this.im=cx.createImageData(160,120)),d=im.data,mk=AI.mask;
-      const h=this.hue,rgb=hsl2rgb(h/360,0.9,0.62);for(let i=0,j=0;i<19200;i++,j+=4){const v=mk[i];if(v===255){d[j]=rgb[0];d[j+1]=rgb[1];d[j+2]=rgb[2];d[j+3]=235;}else if(v){d[j]=170;d[j+1]=160;d[j+2]=230;d[j+3]=110;}else d[j+3]=0;}
-      cx.putImageData(im,0,0);const f=this.fit();ctx.save();if(S.mirror){ctx.translate(W,0);ctx.scale(-1,1);}ctx.imageSmoothingEnabled=true;
-      ctx.globalCompositeOperation='lighter';ctx.globalAlpha=0.5;ctx.filter='blur(14px)';ctx.drawImage(c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.filter='none';ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-      ctx.drawImage(c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.restore();}
-    else{ctx.fillStyle='rgba(255,255,255,.55)';ctx.font=`${5*U}px sans-serif`;ctx.textAlign='center';ctx.fillText('🧍',W/2,H*0.6);}
+    if(!bmDraw())bmCome();
     for(const o of this.s){if(o.bub){ctx.strokeStyle=`hsla(${o.hue},100%,80%,.9)`;ctx.lineWidth=0.5*U;ctx.fillStyle=`hsla(${o.hue},100%,70%,.25)`;ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,TAU);ctx.fill();ctx.stroke();continue;}
-      ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${o.hue},100%,60%,.35)`;ctx.beginPath();ctx.arc(o.x,o.y,o.r*1.8,0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';
-      ctx.fillStyle=`hsl(${o.hue},100%,65%)`;starPath(o.x,o.y,o.r*1.3,o.rot*0.3);ctx.fill();face(o.x,o.y+o.r*0.1,o.r*0.6,'happy',o.r);}},
+      ctx.globalCompositeOperation='lighter';ctx.fillStyle=`hsla(${o.hue},100%,60%,${o.gold?0.6:0.35})`;ctx.beginPath();ctx.arc(o.x,o.y,o.r*(o.gold?2.3:1.8),0,TAU);ctx.fill();ctx.globalCompositeOperation='source-over';
+      ctx.fillStyle=o.gold?'#ffd700':`hsl(${o.hue},100%,65%)`;starPath(o.x,o.y,o.r*1.3,o.rot*0.3);ctx.fill();if(o.gold){ctx.strokeStyle='#fff7c0';ctx.lineWidth=0.4*U;ctx.stroke();}face(o.x,o.y+o.r*0.1,o.r*0.6,'happy',o.r);}},
   demoTarget(){const o=this.s.find(q=>q.y>H*0.2&&q.y<H*0.8);return o?{x:o.x,y:o.y}:null;}
+};
+// 20. Snow day: snow falls and settles on his head, shoulders and arms. A wiggle shakes it off (that's the game), and so does the wand.
+const snow={root:7,goal:24,body:true,
+  enter(){this.score=0;this.f=[];this.pile=new Float32Array(64);},
+  add(x,y){if(this.f.length<170)this.f.push({x:x!=null?x:rnd(0,W),y:y!=null?y:-rnd(0,8)*U,vx:rnd(-1,1)*U,vy:rnd(5,9)*U,r:rnd(0.9,1.8)*U,st:'fall',ph:rnd(0,TAU)});},
+  shake(o){o.st='fly';o.vx=rnd(-30,30)*U;o.vy=-rnd(15,30)*U;emit(o.x,o.y,3,{hue:200,hj:10,smin:4,smax:12,lmin:0.3,lmax:0.6});
+    this.n=(this.n||0)+1;if(this.n%6===0){this.score++;addStar(o.x,o.y);sfx.chime(8+((Math.random()*6)|0),0.14);}},
+  update(dt){bmUpdate(dt);bmSparkle(1);if(Math.random()<dt*14)this.add();const big=littleOne()?1.2:1;
+    for(const o of [...this.f]){
+      if(o.st==='fall'||o.st==='fly'){if(o.st==='fly')o.vy+=40*U*dt;o.x+=(o.vx+Math.sin(time*1.5+o.ph)*2*U)*dt;o.y+=o.vy*dt;if(o.st==='fly'&&o.vy>0){o.st='fall';o.vy=rnd(5,9)*U;o.vx=rnd(-1,1)*U;}
+        if(o.st==='fall'&&bodyAt(o.x,o.y+o.r)){o.st='sit';o.vy=0;}
+        const gi=clamp((o.x/W*64)|0,0,63),gy=H-SA.b-this.pile[gi];if(o.y>gy){this.pile[gi]=Math.min(this.pile[gi]+0.12*U,9*U);this.f.splice(this.f.indexOf(o),1);continue;}
+        if(o.x<-5*U||o.x>W+5*U||o.y<-30*U){this.f.splice(this.f.indexOf(o),1);continue;}}
+      else{// sitting on him: a quick move under it shakes it off; if he steps away it falls; if he rises into it, it rides on top
+        if(motionAt(o.x,o.y+o.r)>0.85*big||motionAt(o.x,o.y)>0.85*big)this.shake(o);
+        else if(!bodyAt(o.x,o.y+o.r)&&!bodyAt(o.x,o.y+o.r*3)){o.st='fall';o.vy=rnd(5,9)*U;}
+        else{let k=0;while(bodyAt(o.x,o.y)&&k++<6)o.y-=o.r;}}}
+    for(let i=0;i<64;i++)this.pile[i]=Math.max(0,this.pile[i]-dt*0.05*U);},
+  hover(w){for(const o of this.f)if(o.st==='sit'&&dist(w.x,w.y,o.x,o.y)<4*U)this.shake(o);},
+  cast(g){for(const o of this.f)if(o.st==='sit')this.shake(o);for(let i=0;i<40;i++)this.add(rnd(0,W),-rnd(0,30)*U);sfx.arp();this.score++;},
+  draw(){sky('#1d3b70','#6d8cc4');ctx.fillStyle='rgba(255,255,255,.08)';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc((i*0.21+0.05)*W,H*0.3+Math.sin(i)*8*U,14*U,0,TAU);ctx.fill();}
+    if(!bmDraw(0.9))bmCome();
+    ctx.fillStyle='#f4f8ff';ctx.beginPath();ctx.moveTo(0,H);for(let i=0;i<64;i++)ctx.lineTo((i+0.5)/64*W,H-SA.b-this.pile[i]);ctx.lineTo(W,H);ctx.fill();
+    ctx.fillStyle='#fff';for(const o of this.f){ctx.beginPath();ctx.arc(o.x,o.y,o.r*(o.st==='sit'?1.3:1),0,TAU);ctx.fill();}},
+  demoTarget(){const o=this.f.find(q=>q.st==='sit');return o?{x:o.x,y:o.y}:null;}
+};
+// 21. Body paint: wherever he moves, rainbow paint goes on the wall. The wand paints too. A squat (or a spell) wipes it clean.
+const paint={root:4,goal:20,body:true,
+  enter(){this.score=0;this.c=document.createElement('canvas');this.c.width=320;this.c.height=240;this.x=this.c.getContext('2d');this.cov=new Uint8Array(19200);this.n=0;this.lastT=0;},
+  dab(mx,my,h,r){const x=this.x;x.fillStyle=`hsla(${h},95%,60%,.85)`;x.beginPath();x.arc(mx*2+1,my*2+1,r,0,TAU);x.fill();const i=(my|0)*160+(mx|0);if(i>=0&&i<19200&&!this.cov[i]){this.cov[i]=1;this.n++;if(this.n%420===0){this.score++;addStar(W/2,H/2);sfx.chime(9,0.15);}}},
+  wipe(){this.x.clearRect(0,0,320,240);this.cov.fill(0);this.n=0;sfx.whoosh();for(let i=0;i<30;i++)emit(rnd(0,W),rnd(0,H),1,{k:'bubble',hue:rnd(180,300),smin:5,smax:20,g:-5});this.score++;},
+  update(dt){bmUpdate(dt);if(BM.t!==this.lastT&&BM.mot){this.lastT=BM.t;const mk=AI.mask,mo=BM.mot;const st=BM.moving>900?3:1;for(let i=(this.lastT|0)%st;i<19200;i+=st){if(mo[i]===1&&mk[i]){const mx=i%160,my=(i/160)|0;this.dab(mx,my,(BM.hue+my*1.5)%360,mk[i]===255?2.6:2);}}}},
+  screenToMask(x,y){const f=bmFit();let mx=(x-f.ox)/f.sc,my=(y-f.oy)/f.sc;if(S.mirror)mx=159-mx;return {mx,my};},
+  hover(w){if(w.src==='body')return;const steps=Math.max(1,Math.ceil(w.mv/(1.5*U)));for(let k=0;k<steps;k++){const t=k/steps,q=this.screenToMask(w.lx+(w.x-w.lx)*t,w.ly+(w.y-w.ly)*t);if(q.mx>=0&&q.mx<160&&q.my>=0&&q.my<120)this.dab(q.mx,q.my,(time*120)%360,5);}},
+  cast(g){if(g.type==='fall'||g.type==='wave')this.wipe();else{const q=this.screenToMask(g.x,g.y);for(let k=0;k<30;k++)this.dab(q.mx+rnd(-12,12),q.my+rnd(-12,12),rnd(0,360),rnd(2,6));sfx.splat();this.score++;}},
+  draw(){ctx.fillStyle='#fbf7ee';ctx.fillRect(0,0,W,H);const f=bmFit();ctx.save();if(S.mirror){ctx.translate(W,0);ctx.scale(-1,1);}ctx.imageSmoothingEnabled=true;ctx.drawImage(this.c,f.ox,f.oy,160*f.sc,120*f.sc);ctx.restore();
+    if(!bmDraw(0.35,false))bmCome();},
+  demoTarget(){return {x:W*0.5,y:H*0.5};}
+};
+// 22. Bubble bounce: big bubbles float about and bounce off his body (a bump, a head-butt, a kick). The wand pops them.
+const bounce={root:9,goal:20,body:true,
+  enter(){this.score=0;this.b=[];for(let i=0;i<5;i++)this.add();},
+  add(){this.b.push({x:rnd(0.2,0.8)*W,y:-10*U,vx:rnd(-8,8)*U,vy:rnd(5,10)*U,r:rnd(7,10)*U*(littleOne()?1.15:1),hue:rnd(0,360),cool:0,wob:0});},
+  pop(o){this.b.splice(this.b.indexOf(o),1);sfx.pop();emit(o.x,o.y,20,{k:'bubble',hue:o.hue,smin:10,smax:35,g:-4});addStar(o.x,o.y);this.score++;setTimeout(()=>{if(scene===bounce&&this.b.length<9)this.add();},700);},
+  update(dt){bmUpdate(dt);bmSparkle(1);for(const o of this.b){o.vy+=6*U*dt;o.vx*=Math.exp(-0.25*dt);o.vy*=Math.exp(-0.25*dt);o.x+=o.vx*dt;o.y+=o.vy*dt;o.cool-=dt;o.wob=Math.max(0,o.wob-dt*2);
+      if(o.x<o.r){o.x=o.r;o.vx=Math.abs(o.vx);}if(o.x>W-o.r){o.x=W-o.r;o.vx=-Math.abs(o.vx);}if(o.y>H-SA.b-o.r){o.y=H-SA.b-o.r;o.vy=-Math.abs(o.vy)*0.8-10*U;}if(o.y<o.r&&o.vy<0){o.vy=Math.abs(o.vy)*0.5;}
+      // which side of the bubble the body is on: push it the other way
+      if(o.cool<=0&&bmOk()){let px=0,py=0,n=0;for(let k=0;k<12;k++){const a=k*TAU/12;if(bodyAt(o.x+Math.cos(a)*o.r,o.y+Math.sin(a)*o.r)){px-=Math.cos(a);py-=Math.sin(a);n++;}}
+        if(n&&n<12){const l=Math.hypot(px,py)||1,sp=(28+Math.min(30,motionAt(o.x,o.y)*30))*U;o.vx=px/l*sp;o.vy=py/l*sp-8*U;o.cool=0.35;o.wob=1;sfx.boing();this.hits=(this.hits||0)+1;if(this.hits%3===0){this.score++;addStar(o.x,o.y);}}}}
+    if(this.b.length<3)this.add();},
+  hover(w){if(w.src==='body')return;for(const o of [...this.b])if(dist(w.x,w.y,o.x,o.y)<o.r+2*U)this.pop(o);},
+  cast(g){for(let i=0;i<4;i++)if(this.b.length<10)this.add();sfx.arp();this.score++;},
+  draw(){sky('#2b6fd6','#9fd3ff');if(!bmDraw(0.85))bmCome();
+    for(const o of this.b){const s=1+Math.sin(time*18)*0.08*o.wob;ctx.save();ctx.translate(o.x,o.y);ctx.scale(s,1/s);const g=ctx.createRadialGradient(-o.r*0.3,-o.r*0.3,o.r*0.1,0,0,o.r);g.addColorStop(0,'rgba(255,255,255,.75)');g.addColorStop(0.6,`hsla(${o.hue},90%,75%,.25)`);g.addColorStop(1,`hsla(${o.hue},90%,60%,.55)`);
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,o.r,0,TAU);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=0.4*U;ctx.stroke();face(0,o.r*0.1,o.r*0.55,o.wob>0.3?'wow':'happy',o.hue);ctx.restore();}},
+  demoTarget(){const o=this.b[0];return o?{x:o.x,y:o.y}:null;}
+};
+// 23. Body music: drums and bells around the edges. Touch one with any part of the body (or the wand) to play it.
+const DRUMS=[{e:'🥁',k:'boom'},{e:'🔔',n:9},{e:'🎵',n:7},{e:'⭐',n:12},{e:'🪘',k:'clack'},{e:'🎶',n:4},{e:'🔔',n:11},{e:'💥',k:'pop'}];
+const drums={root:5,goal:24,body:true,
+  enter(){this.score=0;this.p=DRUMS.map((d,i)=>({...d,on:false,ring:0,cool:0}));},
+  pos(i){const r=(littleOne()?8:7)*U,side=i<3?0:i<5?1:2,k=i<3?i:i<5?i-3:i-5;   // three on the left, two along the top, three on the right
+    if(side===1)return {x:W*(0.38+k*0.24),y:SA.t+r+2*U,r};const x=side===0?SA.l+r+2*U:W-SA.r-r-2*U;return {x,y:H*(0.3+k*0.25),r};},
+  hit(i){const p=this.p[i];if(p.cool>0)return;this.idle=0;p.cool=0.25;p.ring=1;if(p.k)sfx[p.k]();else{sfx.chime(p.n,0.3);sfx.chime(p.n+7,0.08);}const q=this.pos(i);emit(q.x,q.y,10,{k:'star',hue:i*45,smin:10,smax:30});
+    this.n=(this.n||0)+1;if(this.n%4===0){this.score++;addStar(q.x,q.y);}},
+  update(dt){bmUpdate(dt);bmSparkle(2);this.idle=(this.idle||0)+dt;for(let i=0;i<this.p.length;i++){const p=this.p[i],q=this.pos(i);p.cool-=dt;p.ring=Math.max(0,p.ring-dt*2.5);const on=bodyHits(q.x,q.y,q.r*0.7);if(on&&!p.on){this.hit(i);this.idle=0;}p.on=on;}
+    if(this.idle>4){this.idle=2.6;const p=this.p[(Math.random()*this.p.length)|0];p.ring=Math.max(p.ring,0.7);}},
+  hover(w){if(w.src==='body')return;for(let i=0;i<this.p.length;i++){const q=this.pos(i);const inn=dist(w.x,w.y,q.x,q.y)<q.r+2*U;if(inn&&!w['dr'+i])this.hit(i);w['dr'+i]=inn;}},
+  cast(g){[0,2,1,3,5,4,6,7].forEach((i,k)=>setTimeout(()=>{if(scene===drums)this.hit(i);},k*140));this.score++;},
+  draw(){sky('#3a145e','#a1307a');for(let i=0;i<5;i++){ctx.fillStyle=`hsla(${(time*30+i*70)%360},90%,60%,.12)`;ctx.beginPath();ctx.moveTo(W/2,0);ctx.lineTo(W*(0.1+i*0.2)+Math.sin(time+i)*10*U,H);ctx.lineTo(W*(0.2+i*0.2)+Math.sin(time+i)*10*U,H);ctx.fill();}
+    if(!bmDraw(0.9))bmCome();
+    ctx.textAlign='center';ctx.textBaseline='middle';for(let i=0;i<this.p.length;i++){const p=this.p[i],q=this.pos(i),s=1+p.ring*0.3;
+      ctx.fillStyle=`hsla(${i*45},90%,${55+p.ring*25}%,.85)`;ctx.beginPath();ctx.arc(q.x,q.y,q.r*s,0,TAU);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=0.5*U;ctx.stroke();
+      if(p.ring){ctx.strokeStyle=`rgba(255,255,255,${p.ring})`;ctx.beginPath();ctx.arc(q.x,q.y,q.r*(1.2+(1-p.ring)*0.8),0,TAU);ctx.stroke();}
+      ctx.font=`${q.r*1.1}px ${EMOJI_FONT}`;ctx.fillText(p.e,q.x,q.y+q.r*0.05);}},
+  demoTarget(){const q=this.pos(1);return {x:q.x,y:q.y};}
+};
+// 24. Copy me: a friendly monster does a move (a jump, hands up, a squat, a clap, or freeze) and he copies it. Nobody can lose:
+// after a while the monster just cheers and picks the next one.
+const COPY=['jump','up','squat','clap','jump','freeze','up','squat'];
+const copy={root:0,goal:16,body:true,
+  enter(){this.score=0;this.k=0;this.next(1.5);},
+  next(w){this.st='wait';this.t=-w;this.mv=COPY[this.k++%COPY.length];if(this.mv==='clap'&&!KN.j)this.mv='jump';this.asked=0;},
+  ok(){this.st='yay';this.t=0;this.score++;addStar(W/2,H*0.3);sfx.fanfare();for(let i=0;i<40;i++)emit(rnd(0,W),-10,1,{k:'conf',angle:Math.PI/2,spread:0.6,smin:10,smax:30,g:14,lmin:1.5,lmax:2.5});
+    talkCool=Math.max(talkCool,NOW+3000);say(this.mv==='freeze'?LINES.copyDone.freeze:pick(LINES.cheer.copy));},
+  update(dt){bmUpdate(dt);this.t+=dt;const m=this.mv;
+    if(this.st==='wait'&&this.t>=0){this.st='show';this.t=0;this.since=NOW;this.still=0;say(LINES.copyAsk[m]);this.asked++;}
+    else if(this.st==='show'){const lm=KN.lastMove;
+      if(m==='freeze'){if(this.t>1.2){this.still=BM.moving<30?this.still+dt:Math.max(0,this.still-dt*2);if(this.still>2||this.t>9)this.ok();}}
+      else if(lm&&lm.move===m&&lm.at>this.since)this.ok();
+      else if(this.t>9){if(this.asked<2){this.st='wait';this.t=-0.5;}else{this.st='yay';this.t=0;sfx.cheer();}}}
+    else if(this.st==='yay'&&this.t>2.6)this.next(0.4);},
+  hover(){},
+  cast(){},
+  draw(){sky('#ff9a8b','#ffd56b');hill('#7ccf6b',H*0.82,3*U,0.7,1);bmDraw(0.45);
+    const m=this.mv,t=this.st==='show'?this.t:0,x=W/2;let y=H*0.38,r=13*U,sx=1,sy=1;
+    if(this.st==='show'){if(m==='jump'){y-=Math.abs(Math.sin(t*4))*10*U;const b=Math.floor(t*4/Math.PI);if(b!==this.jb){this.jb=b;sfx.boing();}}else if(m==='squat'){const q=(Math.sin(t*3)+1)/2;sy=1-0.3*q;sx=1+0.2*q;y+=r*0.3*q;}else if(m==='freeze'&&t>1.2){}else if(m==='up'){y-=2*U;}}
+    if(this.st==='yay')y-=Math.abs(Math.sin(this.t*6))*6*U;
+    ctx.save();ctx.translate(x,y);ctx.scale(sx,sy);creature(0,0,r,2,130,this.st==='yay'?'joy':m==='freeze'&&this.st==='show'&&t>1.2?'wow':'happy',3);ctx.restore();
+    // its arms: up for "hands up", together for "clap"
+    ctx.strokeStyle='#3f9a52';ctx.lineWidth=2.2*U;ctx.lineCap='round';const ay=y+r*0.2,up=this.st==='show'&&m==='up',cl=this.st==='show'&&m==='clap'?(Math.sin(t*10)+1)/2:0;
+    for(const sd of [-1,1]){ctx.beginPath();ctx.moveTo(x+sd*r*0.85,ay);if(up)ctx.lineTo(x+sd*r*1.1,y-r*1.6);else if(cl||m==='clap'&&this.st==='show')ctx.lineTo(x+sd*r*(0.25+0.6*(1-cl)),y+r*0.5);else ctx.lineTo(x+sd*r*1.5,ay+r*0.5);ctx.stroke();}
+    if(this.st==='show'&&m==='clap'&&cl>0.95&&!this.cl){this.cl=1;if(A.c)clap(now(),A.m,0.4);}if(cl<0.5)this.cl=0;
+    ctx.font=`${8*U}px ${EMOJI_FONT}`;ctx.textAlign='center';ctx.textBaseline='middle';if(this.st==='show'||this.st==='wait')ctx.fillText(m==='freeze'?'🧊':MOVE_E[m]||'⭐',W*0.82,H*0.2);},
+  demoTarget(){return null;}
 };
 function hsl2rgb(h,s,l){const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))));};return [f(0),f(8),f(4)];}
 const SCENES=[bubbles,fruit,blocks,soccer,race,city,robots,laser,balloons,fireworks,fish,peekaboo,xylo,garden,stars,dino,monster,carwash];
-if(KIN)SCENES.push(shadow);   // v40: Kinect-only game
+const BODY_GAMES=[shadow,snow,paint,bounce,drums,copy];
+if(KIN)SCENES.push(...BODY_GAMES);   // v40/v41: Kinect-only body games
 // extra things the voice says during play (all pre-recorded); cheers and spell words never talk over the letters
 const LINES={"intro":{"bubbles":"Ooh, bubbles! Let's pop them!","fruit":"Fruit time! Let's slice it up!","blocks":"Let's smash the block towers!","soccer":"Soccer time! Kick it in the goal!","race":"Ready, set, zoom! Make the cars go!","city":"Uh oh, rocks! Help the hero smash them!","robots":"Who's in the robot boxes? Let's find out!","laser":"Laser magic! Draw with your wand!","goodnight":"Goodnight, sweetie. You did so great today. Time to rest.","balloons":"Balloons! Pop, pop, pop!","fireworks":"Fireworks! Touch a rocket to launch it!","fish":"Hello, fishies! Touch a fish to say hi!","peekaboo":"Peekaboo! Who's hiding?","xylo":"Let's make music! Touch the colors!","garden":"Let's grow a garden! Touch the dirt!","stars":"Catch the falling stars!","dino":"Dinosaurs! Stomp, stomp, roar!","monster":"The monster is hungry! Feed him snacks!","carwash":"The car is muddy! Let's wash it!"},"cheer":{"bubbles":["Pop! Ha ha!","Ooh, you popped it!","Pop, pop, pop! Yay!"],"fruit":["Slice! Wow!","Mmm, yummy!","Whoa, so juicy!"],"blocks":["Crash! Ha ha!","Boom! Down it goes!"],"soccer":["Goooal!","What a kick! Yay!"],"race":["Zoom, zoom! Go, go, go!","Vroom! So fast!"],"city":["Hero power! Yeah!","You saved the day!"],"robots":["Beep boop! Hi, robot!","Ooh, hello, robot!"],"laser":["Zap! So cool!","Whoa, look at that!"],"balloons":["Pop! Yay!","There goes a balloon!"],"fireworks":["Kaboom! So pretty!","Wow, look at the colors!"],"fish":["Splash! Hi, fishy!","Ooh, a fish flip!"],"peekaboo":["Peekaboo! I see you!","Boing! Got you!"],"xylo":["La la la! Pretty music!","Ooh, what a song!"],"garden":["A flower! So pretty!","Look, a butterfly!"],"stars":["You caught a star!","Twinkle, twinkle! Yay!"],"dino":["Roar! Ha ha!","Stomp, stomp! Big dino!"],"monster":["Yum yum! Chomp!","Mmm, more please!"],"carwash":["Scrub, scrub! So shiny!","Beep beep! All clean!"]},"praise":["Woohoo! Great job!","Yay! You did it!","Whoa! That was amazing!","You're so good at this!","High five! Nice one!","Wow, look at you go!"],"spell":["Ta-da! Magic!","Abracadabra!","Whoa! What a spell!","Sparkle magic! Yay!"],"friend":"Yay! You made a new friend!"};
-const SN=new Map([[balloons,'balloons'],[fireworks,'fireworks'],[fish,'fish'],[peekaboo,'peekaboo'],[xylo,'xylo'],[garden,'garden'],[stars,'stars'],[dino,'dino'],[monster,'monster'],[carwash,'carwash'],[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight'],[shadow,'shadow']]);
+const SN=new Map([[balloons,'balloons'],[fireworks,'fireworks'],[fish,'fish'],[peekaboo,'peekaboo'],[xylo,'xylo'],[garden,'garden'],[stars,'stars'],[dino,'dino'],[monster,'monster'],[carwash,'carwash'],[bubbles,'bubbles'],[fruit,'fruit'],[blocks,'blocks'],[soccer,'soccer'],[race,'race'],[city,'city'],[robots,'robots'],[laser,'laser'],[goodnight,'goodnight'],[shadow,'shadow'],[snow,'snow'],[paint,'paint'],[bounce,'bounce'],[drums,'drums'],[copy,'copy']]);
+// v41: the body games and body moves (recorded in the same voice)
+Object.assign(LINES.intro,{shadow:"Magic shadow! Catch the stars with your body!",snow:"Let it snow! Wiggle to shake the snow off!",paint:"Paint with your whole body! Wiggle and dance!",bounce:"Bouncy bubbles! Bump them with your body!",drums:"Body music! Touch the drums and bells!",copy:"Copy the monster! Do what I do!"});
+Object.assign(LINES.cheer,{shadow:["You caught a star!","Great catching!","Wow, star catcher!"],snow:["Shake shake shake!","Brr! Snowy!","You shook it off!"],paint:["So colorful!","What a painting!","Keep dancing!"],bounce:["Boing!","Bump! Great job!","Bouncy bouncy!"],drums:["What a song!","Boom boom! Nice music!","You're a music star!"],copy:["You did it!","Yay, you copied me!","Just like me!"]});
+LINES.moves={jump:["Big jump!","Boing! Great jumping!","Wow, you jumped so high!"],up:["Hands up high!","Reach for the sky!"],squat:["Super squat!","Down low! Great job!"],clap:["Clap clap hooray!","Nice clapping!"],push:["Whoosh! Magic push!"]};
+LINES.copyAsk={jump:"Jump like me!",up:"Hands up high, like me!",squat:"Squat down low, like me!",clap:"Clap your hands, like me!",freeze:"Freeze! Stay still like a statue!"};LINES.copyDone={freeze:"Great freezing!"};
+LINES.hint={jump:"Can you jump like a kangaroo?",up:"Can you reach up high?",squat:"Can you squat down like a frog?",clap:"Can you clap your hands?"};
+LINES.misc={back:"Whoa! Step back to the magic spot!",welcome:"Welcome back! Let's play!",team:"High five! Teamwork!",two:"Two more minutes, then it's time for goodnight!",start:"Raise your hands up high to start!"};
+LINES.nudge=["Grown-up, can you jump too?","Let's jump together!","Can you both put your hands up high?"];
 let talkCool=0,spellCool=0,lastScore=0;
 function talking(){return A.c&&A.talkUntil&&A.c.currentTime<A.talkUntil;}
 function chatter(t){if(!S.speech||!t||talking())return;say(t);}
 const ROT_N=SCENES.length; // play breaks rotate through every game
-const SCENE_ICONS=['Bubble pop','Fruit slice','Block smash','Soccer goals','Race cars','Hero city','Robot crates','Laser power','Balloons','Fireworks','Fish tank','Peekaboo','Xylophone','Flower garden','Star catcher','Dino stomp','Monster snack','Car wash'];if(KIN)SCENE_ICONS.push('Magic shadow');
+function nextIdx(i){for(let k=0;k<ROT_N;k++){i=(i+1)%ROT_N;const sc=SCENES[i];if(!sc.body||(S.kgames!==false&&bmOk()))return i;}return 0;}
+const SCENE_ICONS=['Bubble pop','Fruit slice','Block smash','Soccer goals','Race cars','Hero city','Robot crates','Laser power','Balloons','Fireworks','Fish tank','Peekaboo','Xylophone','Flower garden','Star catcher','Dino stomp','Monster snack','Car wash'];if(KIN)SCENE_ICONS.push('Magic shadow','Snow day','Body paint','Bubble bounce','Body music','Copy me');
 let scene=null,sceneIdx=0,sceneT=0,trans=null;
 function setScene(s){scene=s;scene.enter();sceneT=0;lastScore=scene.score||0;const nm=SN.get(s);if(started&&nm)setTimeout(()=>{if(scene===s)chatter(LINES.intro[nm]);},800);}
 function goScene(i,instant){const s=i==='night-night'?goodnight:i==='letters'?letters:SCENES[i];if(typeof i==='number')sceneIdx=i;if(instant){setScene(s);return;}if(trans)return;trans={t:0,to:s,done:false};sfx.whoosh();}
@@ -1791,7 +1996,8 @@ function drawTrans(){if(!trans)return;const t=trans.t,m=Math.hypot(W,H)/2,r=t<0.
 /* ---------- helper (demonstrates moves when idle) ---------- */
 const helper={on:false,x:0,y:0,t:0,kind:'',k:0,cx:0,cy:0};
 let lastAct=0;const DEMOS=['point','circle','wave','rise','point','fall'];
-function startDemo(){if(scene===goodnight||scene===letters)return;let kind=DEMOS[helper.k++%DEMOS.length];if(scene===laser&&kind==='point')kind='circle';const tg=scene.demoTarget&&scene.demoTarget();if(kind==='point'&&!tg)kind='circle';
+function startDemo(){if(scene===goodnight||scene===letters)return;
+  if(KIN&&KN.body&&S.kbody!==false&&(helper.k++%2===0)&&scene!==copy){const m=pick(['jump','up','squat','clap']);KN.badge={e:MOVE_E[m],t:-0.6};chatter(LINES.hint[m]);return;}let kind=DEMOS[helper.k++%DEMOS.length];if(scene===laser&&kind==='point')kind='circle';const tg=scene.demoTarget&&scene.demoTarget();if(kind==='point'&&!tg)kind='circle';
   helper.on=true;helper.t=0;helper.kind=kind;helper.tg=tg;helper.cx=W*0.5;helper.cy=H*0.45;helper.hist=[];sfx.chime(9,0.1);}
 function updHelper(dt){if(!helper.on){if(started&&!paused&&!trans&&time-lastAct>10){startDemo();lastAct=time;}return;}
   helper.t+=dt;const t=helper.t,k=helper.kind,cx=helper.cx,cy=helper.cy;let dur=2.2;
@@ -1845,7 +2051,8 @@ let wake=null;
 async function getWake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wake=await navigator.wakeLock.request('screen');}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){getWake();if(A.c)A.c.resume();if(started&&S.useCam&&!T.on)camStart();}else if(A.c)A.c.suspend();});
 
-$('go').addEventListener('click',()=>{audioInit();getWake();
+if(KIN)$('start').querySelector('p').textContent='Stand about 2 m (6 ft) from the Kinect and raise both hands up high to start, or click the star. Grown-ups: S opens the settings, Space pauses, N skips to the next game.';
+$('go').addEventListener('click',()=>{audioInit();getWake();if(KIN&&!document.fullscreenElement&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});
   $('start').style.display='none';started=true;sessionT=0;lastAct=time;if(S.useCam)camStart();say(' ');clipPreload();goScene(S.mode==='letters'?'letters':0,true);sfx.fanfare();});
 
 /* grown-up gate: hold 1.5 s */
@@ -1856,6 +2063,7 @@ gear.addEventListener('pointerdown',e=>{e.preventDefault();gearT=0;});
    the #recRow buttons and the #recBar/.rov CSS, plus every call that starts with rec (recEv, recFrame, recClean, recCand, recPerf)
    and the AI.lat line. It also switches itself off after REC_UNTIL and wipes its saved data. ---------- */
 const REC_UNTIL='2027-01-31';
+if(KIN){const rr=document.getElementById('recRow');if(rr)rr.hidden=true;}   // v41: no recording at all in Kinect mode: the Kinect sees whoever plays
 const recExpired=()=>new Date().toISOString().slice(0,10)>REC_UNTIL;
 const REC={on:false,guided:false,t0:0,rows:[],ev:[],step:-1,stepT:0,mrM:null,mrC:null,chM:[],chC:[],c:null,x:null,cc:null,cx:null,lastC:0,lastRow:0,lastCam:-1,camT:0,saveT:0,
   part:0,savedR:0,savedE:0,mime:'',lastScene:null,out:null,aim:null,aimRes:[],stepCasts:{},perf:null,recMs:0,pend:0,doneOnce:false,recovered:false};
@@ -1892,7 +2100,7 @@ const RDB={db:null,
 const pad4=n=>String(n).padStart(4,'0');
 // ---- grown-up lock + checklist, then start
 let recGate=null;
-function recAsk(guided){
+function recAsk(guided){if(KIN)return;
   if(recExpired()){showNote('The test recorder has expired and is switched off.',6);return;}
   if(!camLive()){showNote('Turn the camera on first (Camera button), then start the test.',6);return;}
   const a=6+((Math.random()*4)|0),b=6+((Math.random()*4)|0);recGate={guided,ans:a*b};
@@ -2179,7 +2387,7 @@ $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters
 $('voiceTest').onclick=()=>{audioInit();clipPreload();const sp=S.speech;S.speech=true;say('Hi friend! Wave your magic wand, and let\'s make some magic!');S.speech=sp;};
 $('camRestart').onclick=()=>{S.useCam=true;save();camStart();syncPanel();};
 $('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();syncPanel();};
-if(KIN){$('kinRow').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinCheckB').onclick=()=>{$('kinCheck').hidden=false;KC.trail=[];};$('kcClose').onclick=()=>{$('kinCheck').hidden=true;};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
+if(KIN){document.body.classList.add('kin');$('kinRow').hidden=false;$('kinKeys').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinCheckB').onclick=()=>{$('kinCheck').hidden=false;KC.trail=[];};$('kcClose').onclick=()=>{$('kinCheck').hidden=true;if($('panel').hidden&&$('pauseOv').hidden)paused=false;};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
 $('ignore').onclick=ignoreNow;$('clearIgnore').onclick=()=>T.mask.fill(0);
 $('resetFriends').onclick=()=>{S.stars=0;S.friends=0;S.letter=0;S.lettersDone=0;save();syncPanel();};
 function syncPanel(){
@@ -2189,11 +2397,49 @@ function syncPanel(){
   $('bCam').classList.toggle('on',S.useCam);$('bCam').querySelector('b').textContent=S.useCam?'On':'Off';
   $('bFlip').querySelector('b').textContent=S.facing==='user'?'Front':'Back';
   $('bLight').classList.toggle('on',S.torch&&!!hasLight);$('bLight').querySelector('b').textContent=!T.on?(S.torch?'On':'Off'):!hasLight?'Not on this camera':S.torch?'On':'Off';
-  $('prog').textContent=`Stars collected: ${S.stars}. Friends made: ${S.friends}. Letters finished: ${S.lettersDone||0}. Next letter: ${LET[S.letter%26].c}.`;}
+  $('prog').textContent=`Stars collected: ${S.stars}. Friends made: ${S.friends}. Letters finished: ${S.lettersDone||0}. Next letter: ${LET[S.letter%26].c}.`;
+  // v41: today, for the grown-up (counts only, kept on this device)
+  {const d=dayFix(),mv=d.mv,nm={jump:'jumps',up:'hands-ups',squat:'squats',clap:'claps',push:'pushes',team:'high fives'};const parts=Object.keys(nm).filter(k=>mv[k]).map(k=>mv[k]+' '+nm[k]);
+    $('prog').textContent+=` Today: ${Math.round(d.sec/60)} min of play${parts.length?' · '+parts.join(', '):''}.`;}}
 function fmtT(s){s=Math.max(0,s|0);return `${(s/60)|0}:${String(s%60).padStart(2,'0')}`;}
 
 function fire(g,w){recEv('cast',g.type);w.cool=NOW+900;w.hist.length=0;w.pend=null;lastGesture=g.type;gestFlash=1.2;emit(g.x,g.y,14,{hue:50,smin:10,smax:30});scene.cast(g,w);
   if(scene!==letters&&scene!==goodnight&&NOW>spellCool){spellCool=NOW+8000;talkCool=Math.max(talkCool,NOW+3000);chatter(pick(LINES.spell));}}
+/* ---------- v41: healthy play, for the grown-up ----------
+   Play time today (only while someone plays), an optional daily limit and a "no play after" bedtime (the American Academy of
+   Pediatrics suggests about an hour a day of good screen time at this age, played together, and none in the hour before bed),
+   a calm last two minutes before goodnight, and now and then an invitation for the grown-up to join in. Kept on this device only. */
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function dayFix(){if(!S.day||S.day.d!==today())S.day={d:today(),sec:0,mv:{}};return S.day;}
+function dayTick(dt){dayFix().sec+=dt;if(((S.day.sec|0)%15)===0&&((S.day.sec-dt)|0)%15!==0)saveT=1;}
+function dayAdd(k,n){const d=dayFix();d.mv[k]=(d.mv[k]||0)+n;saveT=1;}
+function bedNow(){if(!S.bed)return false;const d=new Date(),m=d.getHours()*60+d.getMinutes();return m>=S.bed||m<5*60;}
+function calmLeft(){const a=S.timer?S.timer*60-sessionT:1e9,b=S.dayMax?S.dayMax*60-dayFix().sec:1e9;return Math.min(a,b);}
+function parentCare(dt){if(scene===goodnight)return;const left=calmLeft();
+  if(left<120&&!PC.two){PC.two=1;talkCool=Math.max(talkCool,NOW+5000);say(LINES.misc.two);}
+  if(KIN&&S.player==='both'&&KN.body&&NOW>PC.nudge&&sessionT>120&&!talking()){PC.nudge=NOW+240000;chatter(KN.j2?LINES.nudge[1+((Math.random()*2)|0)]:LINES.nudge[0]);}}
+const PC={two:0,nudge:0};
+// the last two minutes: a little moon rises in the corner, and the music gets softer
+function drawCalm(){if(!started||scene===goodnight)return;const left=calmLeft();if(left>=120)return;const e=1-left/120,x=W-SA.r-8*U,y=SA.t+14*U-e*6*U;
+  ctx.save();ctx.globalAlpha=Math.min(1,e*3);ctx.fillStyle='rgba(255,246,200,.25)';ctx.beginPath();ctx.arc(x,y,6*U,0,TAU);ctx.fill();ctx.fillStyle='#fff3b8';ctx.beginPath();ctx.arc(x,y,4*U,0,TAU);ctx.fill();face(x,y,4*U,'sleep',0);ctx.restore();}
+// the start screen on the TV: when someone stands there, show their outline and tell them how to start
+function kinStartCall(){if(!KIN||started)return;if(KN.body&&NOW>(PC.startSay||0)){PC.startSay=NOW+20000;audioInit();if(A.c&&A.c.state==='running'){clipPreload();say(LINES.misc.start);}}}
+/* ---------- v41: keys for the grown-up at the PC ----------
+   Space pause · N next game · S or Esc settings · C Kinect check · F full screen · G goodnight · M sound on/off · + and - volume */
+addEventListener('keydown',e=>{if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase();let did=true;
+  if(k===' '){if(!started)$('go').click();else if(!$('panel').hidden)closePanel();else{paused=!paused;$('pauseOv').hidden=!paused;if(!paused)lastAct=time;if(A.c){if(paused)A.c.suspend();else A.c.resume();}}}
+  else if(k==='n'&&started){if(scene===letters)goScene(nextIdx(sceneIdx));else goScene(S.mode==='letters'?'letters':nextIdx(sceneIdx));}
+  else if(k==='s'||k==='escape'){if($('panel').hidden){if(!$('kinCheck').hidden)$('kinCheck').hidden=true;else openPanel();}else closePanel();}
+  else if(k==='c'&&KIN){const o=$('kinCheck').hidden;$('kinCheck').hidden=!o;KC.trail=[];if($('panel').hidden&&started)paused=o;}
+  else if(k==='h'){showNote('Keys: Space pause · N next game · S settings · C Kinect check · F full screen · G goodnight · M sound on/off · + / − volume',8);}
+  else if(k==='f'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}
+  else if(k==='g'&&started)goScene('night-night');
+  else if(k==='m'){PC.mute=!PC.mute;if(A.m)A.m.gain.value=PC.mute?0:S.vol;showNote(PC.mute?'Sound off (M turns it back on)':'Sound on',2);}
+  else if(k==='+'||k==='='||k==='-'){S.vol=clamp(Math.round((S.vol+(k==='-'?-0.1:0.1))*10)/10,0,1);if(A.m)A.m.gain.value=S.vol;save();showNote('Volume '+Math.round(S.vol*100)+'%',2);}
+  else did=false;if(did)e.preventDefault();});
+$('pauseOv').onclick=()=>{paused=false;$('pauseOv').hidden=true;lastAct=time;if(A.c)A.c.resume();};
+// the mouse pointer hides when it is not used (it looks better on a TV)
+{let mt=0;const show=()=>{document.body.classList.remove('nocur');clearTimeout(mt);mt=setTimeout(()=>document.body.classList.add('nocur'),3000);};addEventListener('mousemove',show);show();}
 /* ---------- main loop ---------- */
 let sessionT=0,lastF=performance.now(),slowT=0,fastT=0,ema=16;
 let lastFrameAt=0,errN=0,lastErr='';
@@ -2225,29 +2471,31 @@ function frameBody(){
   const p2=performance.now();
   if(!$('panel').hidden){if(NOW-(T.syncT||0)>500){T.syncT=NOW;syncPanel();}drawThumb($('thumb'),S.mirror);$('camStat').textContent=KIN?(`Kinect mode · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick':FU.src==='hand'?'following the wand hand from body tracking (tip not seen: point the tip toward the Kinect)':'wand not seen yet: point the tip toward the Kinect'}`+kinStat()):!T.on?(S.useCam?'Camera starting…':'Camera off'):`Camera on (${S.facing==='user'?'front':'back'}, ${T.fps|0} fps) · ${FU.src==='tip'?'wand tip seen ✓':FU.src==='stick'?'following the wand stick ✓ (a light right beside the camera makes the tip glow for even better aim)':FU.src==='hand'?'following the wand hand (tip not seen: it needs a light right beside the camera)':'wand not seen. The tip only shows up with a light right beside the camera.'}`+lightHint();$('camDetail').textContent=VER+' · '+(lastErr?'Last error: '+lastErr+' · ':'')+(T.err||(T.on?`Camera on, ${T.capsTxt||''}, ${T.fps|0} fps. Spots: ${T.nBlobs|0}. Thermal: ${S.thermal==='off'?'off':AI.loaded&&AI.loaded.seg==='on'?'person outline '+(AI.segDev||'')+' '+(AI.segMs|0)+' ms':'basic ('+(AI.st==='on'?(AI.loaded&&AI.loaded.seg)||'starting':AI.st)+')'}. Hand helper: ${!(S.ai||ARM())?'off':AI.loaded&&AI.loaded.hands==='on'?AI.dev+' '+(AI.ms|0)+' ms, '+AI.hands.length+' hand(s)':(AI.loaded&&AI.loaded.hands)||AI.st}.${AI.err?' Error: '+AI.err:''} Brightness ${S.thr}. Bright: ${(T.bright*100).toFixed(2)}% of picture. Tip: ${T.res&&camWand.active?'seen ('+T.res.n+' px)':'not seen'}. Red = tracked, blue = ignored.`:'Camera off'));$('timeLeft').textContent=S.timer?`Play time used ${fmtT(sessionT)} of ${S.timer}:00.`:`Play time used ${fmtT(sessionT)}.`;}
   if(KIN&&!$('kinCheck').hidden)try{kinCheck();}catch(e){AI.err='check: '+e.message;}
-  if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);return;}
+  if(!started){time+=dt;if(!scene)setScene(bubbles);scene.update(dt);scene.draw();drawP();updP(dt);kinStartCall();return;}
   if(!paused){
-    time+=dt;sessionT+=dt;
+    time+=dt;const here=!(KIN&&KN.away);if(here){sessionT+=dt;dayTick(dt);}
     for(const w of allWands()){w.mv=dist(w.lx,w.ly,w.x,w.y);if(w.mv>0.8*U)lastAct=time;
       if(w.mv>0.5*U){const n=Math.min(4,1+w.mv/(3*U))|0;for(let i=0;i<n;i++){const f=i/n;emit(w.lx+(w.x-w.lx)*f,w.ly+(w.y-w.ly)*f,1,{hue:w.src==='cam'?(time*90)%360:w.hue,hj:20,smin:1,smax:6,lmin:0.4,lmax:0.9,szmin:0.5,szmax:1});}if(w.mv>2*U)sfx.tick();}
       if(!trans){const g=detect(w);if(g){if(w===armWand&&NOW-(T.lastTip||0)>800){w.spell={g,t:NOW};w.cool=NOW+600;w.hist.length=0;emit(g.x,g.y,8,{hue:200,smin:4,smax:12});}else fire(g,w);}scene.hover(w,dt);}
       for(let i=0;i<S.friends&&i<41;i++){const s=friendSlot(i,S.friends);if(i>=S.friends-8&&dist(w.x,w.y,s.x,s.y)<s.r*2){if(friendNear[i]<=0)sfx.giggle();friendNear[i]=0.8;}}}
     for(const w of [ARM()?armWand:camWand,...handWands,...touchWands.values()])if(!w.active&&w.pend&&!trans){const g=pendCheck(w);if(g)fire(g,w);}
+    bodyTouch(dt);parentCare(dt);
     for(let i=0;i<41;i++)friendNear[i]=Math.max(0,friendNear[i]-dt);
     scene.update(dt);sceneT+=dt;
     {const sc=scene.score||0;if(sc<lastScore)lastScore=sc;else if(sc>lastScore){lastScore=sc;const nm=SN.get(scene);
       if(nm&&scene!==goodnight&&NOW>talkCool&&Math.random()<0.55){talkCool=NOW+7000;const c=LINES.cheer[nm];chatter(c&&Math.random()<0.65?pick(c):pick(LINES.praise));}}}updFlyers(dt);updHelper(dt);updTrans(dt);updP(dt);gestFlash=Math.max(0,gestFlash-dt);
-    if(scene!==goodnight&&!trans){if(S.timer&&sessionT>=S.timer*60)goScene('night-night');else if(scene!==letters){if(sceneT>=120)goScene(S.mode==='letters'?'letters':(sceneIdx+1)%ROT_N);}}
+    if(scene!==goodnight&&!trans){if((S.timer&&sessionT>=S.timer*60)||bedNow()||(S.dayMax&&S.day.sec>=S.dayMax*60)||(KIN&&KN.away&&NOW-KN.seenAt>600000))goScene('night-night');else if(scene!==letters){if(sceneT>=120)goScene(S.mode==='letters'?'letters':nextIdx(sceneIdx));}}
     music();if(saveT){saveT=0;save();}
   }
   for(const w of allWands()){w.lx=w.x;w.ly=w.y;}
-  const p3=performance.now();scene.draw();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U),bt=b;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,bt);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
+  const p3=performance.now();scene.draw();drawBodyDots();drawP();drawFlyers();drawFriends();drawJar();drawHelper();drawWands();drawTrans();drawCalm();drawKinOver(dt);recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U),bt=b;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,bt);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
   recPerf(p1-p0,p2-p1,p3-p2,performance.now()-p3-REC.recMs,dtms);
   if(gearT>=0){gearT+=dt;gear.style.setProperty('--p',Math.min(1,gearT/1.5));if(gearT>=1.5){gearT=-1;gear.style.setProperty('--p',0);openPanel();}}
 }
 addEventListener('resize',resize);
-resize();setScene(bubbles);frame();
-window.__wp={get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand,stickFind,stickImg,fuHandNow,KN,get REC(){return REC}};
+resize();setScene(KIN?shadow:bubbles);frame();
+if(KIN)try{kinStream().getTracks().forEach(t=>t.stop());}catch(e){}   // v41: connect to the Kinect right away: the start screen shows the player, and raising both hands starts
+window.__wp={SCENE_ICONS,kinMsg,get sessionT(){return sessionT},bodyN:()=>bodyW.size,get started(){return started},get DPR(){return DPR},get ema(){return ema},CLIP,armWand,FU,PB,vidToScreen,AI,handWands,letters,LET,S,T,camWand,get scene(){return scene},get sceneIdx(){return sceneIdx},goScene,get lastGesture(){return lastGesture},detect,makeWand,stickFind,stickImg,fuHandNow,KN,get REC(){return REC}};
 }
 </script>
 </body>

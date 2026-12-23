@@ -16,9 +16,10 @@
 #          -Tilt 10 (set the Kinect's motor to this angle, -27 to 27, and leave it there; turns off automatic aiming)
 #          -NoAutoTilt (never move the motor)  -NoLock (let the Kinect pick who to track, as it does by itself)
 #          -Demo (a pretend Kinect: tries everything except the sensor itself, no Kinect or Kinect software needed)
+#          -GrownUpWand (when a child and a grown-up are both in view, do not hand the wand to the shorter player)
 
 param([int]$Port = 8080, [switch]$Lan, [switch]$Open, [switch]$Flip, [double]$Gain = 0, [int]$Tilt = 999,
-      [switch]$NoAutoTilt, [switch]$NoLock, [switch]$Demo)
+      [switch]$NoAutoTilt, [switch]$NoLock, [switch]$Demo, [switch]$GrownUpWand)
 
 $ErrorActionPreference = 'Stop'
 $Host.UI.RawUI.WindowTitle = 'Wand Play - Kinect helper (keep this open while playing)'
@@ -76,11 +77,36 @@ public class WandKinect
     static volatile bool running;
     static volatile bool online = true;
     public static string LastError = "";
+    public const int Version = 41;   // the game warns when the helper is older than it expects
+    public static string LogPath = "";
+    static string lastLogged = "";
+    // a short text log for troubleshooting (never pictures): what went wrong and when the Kinect came and went
+    public static void Log(string m)
+    {
+        if (LogPath.Length == 0 || m == null || m == lastLogged) return;
+        lastLogged = m;
+        try
+        {
+            FileInfo fi = new FileInfo(LogPath);
+            if (fi.Exists && fi.Length > 200000) File.Delete(LogPath);
+            File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + m + Environment.NewLine);
+        }
+        catch (Exception) { }
+    }
+    // keep Windows from sleeping or starting the screen saver while the game is played (called every 2 s)
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
+    // only while someone has been in view in the last 10 minutes: a forgotten helper lets the PC and TV sleep
+    static DateTime personAt = DateTime.Now;
+    public static void Awake() { if ((DateTime.Now - personAt).TotalMinutes > 10) return; try { SetThreadExecutionState(0x00000001 | 0x00000002); } catch (Exception) { } }
 
     // the player the game follows (locked by the Kinect's tracking id), and a second player for "Hands play"
     static int lockId, otherId, chosenA = -1, chosenB = -1, wandIndex = -1;
     static DateTime lockSeen = DateTime.MinValue;
     static volatile bool swapReq;
+    // the child holds the wand: when two people are tracked, the clearly shorter one becomes the wand player
+    // (unless a grown-up chose with "Switch wand player", or the helper was started with -GrownUpWand)
+    public static bool KidFirst = true;
+    static bool manualPick, kidHas; static int kidVotes;
 
     // automatic aiming of the Kinect's motor
     static volatile bool tilting;
@@ -104,7 +130,8 @@ public class WandKinect
         if (CacheDir.Length > 0) { try { Directory.CreateDirectory(CacheDir); } catch (Exception) { CacheDir = ""; } }
         listener = new HttpListener();
         listener.Prefixes.Add(Lan ? "http://+:" + Port + "/" : "http://localhost:" + Port + "/");
-        listener.Start();
+        try { listener.Start(); }
+        catch (HttpListenerException) { return "PORT_BUSY"; }
         running = true;
         Task.Run(() => Serve());
         KinectSensor.KinectSensors.StatusChanged += OnStatus;
@@ -157,7 +184,7 @@ public class WandKinect
         }
         catch (Exception ex)
         {
-            LastError = "starting the Kinect: " + ex.Message;
+            LastError = "starting the Kinect: " + ex.Message; Log(LastError);
             try { k.AllFramesReady -= OnFrames; k.Stop(); } catch (Exception) { }
             sensor = null;
         }
@@ -177,6 +204,7 @@ public class WandKinect
         lock (slk)
         {
             if (sensor != null && e.Sensor == sensor && e.Status != KinectStatus.Connected) StopSensor();
+            Log("Kinect status: " + Explain(e.Status));
             if (sensor == null && e.Status == KinectStatus.Connected) { StartSensor(e.Sensor); if (sensor != null) reconnects++; }
         }
     }
@@ -191,7 +219,7 @@ public class WandKinect
             {
                 if (sensor != null && (DateTime.Now - lastFrameAt).TotalSeconds > 5)
                 {
-                    LastError = "the Kinect stopped sending pictures: restarting it";
+                    LastError = "the Kinect stopped sending pictures: restarting it"; Log(LastError);
                     lock (slk) { StopSensor(); }
                 }
                 if (sensor == null) TryStart();
@@ -199,7 +227,7 @@ public class WandKinect
                 {
                     why = Waiting();
                     long t = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
-                    string msg = "{\"t\":" + t + ",\"j\":null,\"kin\":0,\"why\":\"" + Json(why.Length > 0 ? why : "The Kinect is starting.") + "\"" + (Demo ? ",\"demo\":1" : "") + "}";
+                    string msg = "{\"t\":" + t + ",\"v\":" + Version + ",\"j\":null,\"kin\":0,\"why\":\"" + Json(why.Length > 0 ? why : "The Kinect is starting.") + "\"" + (Demo ? ",\"demo\":1" : "") + "}";
                     Broadcast(null, null, msg);
                 }
                 else why = "";
@@ -240,6 +268,7 @@ public class WandKinect
         int n; lock (lk) n = clients.Count;
         string st = sensor == null ? " | KINECT NOT RUNNING: " + Waiting() : "";
         if (reconnects > 0) st += " | Kinect picked up again " + reconnects + "x";
+        if (kidHas && people > 1) st += " | the child holds the wand";
         return string.Format(CultureInfo.InvariantCulture,
             (Demo ? "DEMO (pretend Kinect) | " : "") + "infrared {0} fps | player {1} | people seen {2} | tilt {3} | games connected {4} | gain {5:0.00}{6}{7}{8}{9}",
             irRate, bodyNow ? "tracked" : "not seen", people, tiltNow, n, gain,
@@ -387,6 +416,16 @@ public class WandKinect
     // how good a person is as the wand player: near the middle of the view, at a good playing distance
     static double Score(Skeleton s) { return Math.Abs(s.Position.X) + 0.5 * Math.Abs(s.Position.Z - 2.0); }
 
+    // standing height in metres (head to the lower ankle, plus a little for the head and feet); -1 when not fully tracked
+    static double Height(Skeleton s)
+    {
+        if (s.TrackingState != SkeletonTrackingState.Tracked) return -1;
+        Joint h = s.Joints[JointType.Head], a = s.Joints[JointType.AnkleLeft], b = s.Joints[JointType.AnkleRight];
+        if (h.TrackingState == JointTrackingState.NotTracked || (a.TrackingState == JointTrackingState.NotTracked && b.TrackingState == JointTrackingState.NotTracked)) return -1;
+        double low = Math.Min(a.TrackingState != JointTrackingState.NotTracked ? a.Position.Y : 99, b.TrackingState != JointTrackingState.NotTracked ? b.Position.Y : 99);
+        return h.Position.Y - low + 0.15;
+    }
+
     static void Choose(List<Skeleton> seen)
     {
         DateTime now = DateTime.Now;
@@ -398,18 +437,26 @@ public class WandKinect
             swapReq = false;
             Skeleton next = null;
             foreach (Skeleton s in seen) if (s.TrackingId != lockId && (next == null || Score(s) < Score(next))) next = s;
-            if (next != null) { lockId = next.TrackingId; cur = next; lockSeen = now; }
+            if (next != null) { lockId = next.TrackingId; cur = next; lockSeen = now; manualPick = true; kidHas = false; }
         }
         if (cur == null && (now - lockSeen).TotalMilliseconds > 1000)
         {
             foreach (Skeleton s in seen) if (cur == null || Score(s) < Score(cur)) cur = s;
             lockId = cur != null ? cur.TrackingId : 0;
+            manualPick = false; kidVotes = 0; kidHas = false;
             if (cur != null) { lockSeen = now; StartAim(30); }
         }
         otherId = 0;
         Skeleton o2 = null;
         foreach (Skeleton s in seen) if (s.TrackingId != lockId && (o2 == null || Score(s) < Score(o2))) o2 = s;
         if (o2 != null) otherId = o2.TrackingId;
+        // kid first: both fully tracked for about a second, and the other one at least 25 cm shorter
+        if (KidFirst && !manualPick && cur != null && o2 != null)
+        {
+            double hc = Height(cur), ho = Height(o2);
+            kidVotes = hc > 0 && ho > 0 && ho < hc - 0.25 ? kidVotes + 1 : 0;
+            if (kidVotes > 30) { lockId = o2.TrackingId; otherId = cur.TrackingId; kidVotes = 0; manualPick = true; kidHas = true; Log("the shorter player (the child) now holds the wand"); }
+        }
         if (!Lock) return;
         if (lockId != chosenA || otherId != chosenB)
         {
@@ -429,6 +476,7 @@ public class WandKinect
         var seen = new List<Skeleton>();
         foreach (Skeleton sk in skels) if (sk != null && sk.TrackingState != SkeletonTrackingState.NotTracked && sk.TrackingId != 0) seen.Add(sk);
         people = seen.Count;
+        if (people > 0) personAt = DateTime.Now;
         Skeleton best = null, second = null;
         if (Lock)
         {
@@ -467,6 +515,7 @@ public class WandKinect
         hpn = hn;
         long t = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
         var sb = new StringBuilder("{\"t\":" + t);
+        sb.Append(",\"v\":").Append(Version);
         sb.Append(",\"lvl\":").Append(hotLvl).Append(",\"pk\":").Append(tipSeen ? (int)tipPeak : 0).Append(",\"rc\":").Append(reconnects);
         sb.Append(",\"id\":").Append(best != null ? best.TrackingId : 0).Append(",\"n\":").Append(people).Append(",\"tilt\":").Append(tiltNow);
         sb.Append(",\"sun\":").Append(sun.ToString("0.0000", CultureInfo.InvariantCulture));
@@ -611,6 +660,11 @@ public class WandKinect
     {
         try
         {
+            if (ctx.Request.Url.AbsolutePath == "/wandplay-helper")
+            {
+                byte[] hb = Encoding.UTF8.GetBytes("wand-play-kinect-helper " + Version);
+                ctx.Response.ContentType = "text/plain"; ctx.Response.OutputStream.Write(hb, 0, hb.Length); ctx.Response.Close(); return;
+            }
             if (ctx.Request.Url.AbsolutePath == "/kinect" && ctx.Request.IsWebSocketRequest)
             {
                 HttpListenerWebSocketContext wsc = await ctx.AcceptWebSocketAsync(null);
@@ -751,21 +805,29 @@ public class KinectSensor {
   void Cable() { double a = (DateTime.Now - born).TotalSeconds;
     if (E("UNPLUG") && !unplugged && a > 6) { unplugged = true; st = KinectStatus.Disconnected; Stop(); new Thread(() => KinectSensors.Fire(this, KinectStatus.Disconnected)).Start();
       new Thread(() => { Thread.Sleep(4000); st = KinectStatus.Connected; KinectSensors.Fire(this, KinectStatus.Connected); }).Start(); } }
+  static double Clap, Push;
   public static bool Moves = true, Lamp = true;
   static bool E(string k) { return k == "MOVES" ? Moves : k == "LAMP" ? Lamp : false; }
   void Tick(object o) {
     Cable(); if (st != KinectStatus.Connected) return;
     if (E("FREEZE") && Starts == 1 && (DateTime.Now - born).TotalSeconds > 6) return;
     n++; double t = n / 30.0;
-    bool far = E("FAR"); double Z = far ? 3.2 : 2.0, sc = 2.0 / Z;
+    bool far = E("FAR"), kid = E("KID"); double Z = far ? 3.2 : 2.0;
+    double cyc = (DateTime.Now - born).TotalSeconds % 16; if (E("CLOSE") && cyc >= 4 && cyc < 8) Z = 0.8;   // CLOSE: lunges toward the TV for 4 s in every 16
+    double sc = 2.0 / Z, ks = kid ? 0.62 : 1.0;   // KID: a small child (about 0.85 m tall in this pretend room), with small jumps
     // motion picks: jump lifts the whole body, arms up puts both hands over the head, squat lowers the hips
     double ph = t % 16; string mv = !E("MOVES") ? "" : ph >= 6 && ph < 6.5 ? "jump" : ph >= 10 && ph < 11.2 ? "up" : ph >= 14 && ph < 15.2 ? "squat" : "";
     Move = mv;
-    double lift = mv == "jump" ? 25 * Math.Sin((ph - 6) / 0.5 * Math.PI) : 0, drop = mv == "squat" ? 28 : 0;
+    double lift = mv == "jump" ? (kid ? 9 : 25) * Math.Sin((ph - 6) / 0.5 * Math.PI) : 0, drop = mv == "squat" ? 28 : 0;
     double cx = 200, top = 70 - lift + drop * 0.6;
-    Func<double, double> SX = x => cx + (x - 200) * sc, SY = y => 120 + (y - 120) * sc - lift * sc;
+    Func<double, double> SX0 = x => cx + (x - 200) * sc, SY0 = y => 120 + (y - 120) * sc - lift * sc;
+    Func<double, double> SX = x => SX0(200 + (x - 200) * ks), SY = y => SY0(228 - (228 - y) * ks);
+    // MOVES2: a clap (both hands meet in front of the chest) at 2 s and a push of the wand hand toward the TV at 4 s, every 16 s
+    string m2 = !E("MOVES2") ? "" : ph >= 2 && ph < 2.6 ? "clap" : ph >= 4 && ph < 4.5 ? "push" : "";
+    Clap = m2 == "clap" ? Math.Sin((ph - 2) / 0.6 * Math.PI) : 0; Push = m2 == "push" ? 0.4 * Math.Sin((ph - 4) / 0.5 * Math.PI) : 0;
     double hx = 150 + 50 * Math.Sin(t * 1.3), hy = 150 + 20 * Math.Sin(t * 2.6);   // right hand (picture pixels, 320x240, near player)
     if (mv == "up") { hx = 180; hy = 40; }
+    if (Clap > 0) { hx = 200 - 38 * (1 - Clap); hy = 135; }
     double ex0 = (175 + hx) / 2 + 10, ey0 = (100 + hy) / 2 + 15, fa = Math.Atan2(hy - ey0, hx - ex0) - 0.3;
     double tx = SX(hx + 45 * Math.Cos(fa)), ty = SY(hy + 45 * Math.Sin(fa));
     TruthX = tx; TruthY = ty;
@@ -778,7 +840,7 @@ public class KinectSensor {
       int v = dot ? 160 + rnd.Next(0, 3) * 40 : 60 + rnd.Next(0, 3) * 10;               // room (10-bit)
       double bx = x / 2.0, by = y / 2.0;
       int pl = 0;
-      if (Math.Abs(bx - SX(200)) < 40 * sc && by > SY(60) + drop * sc && by < SY(230)) { v = dot ? 420 + rnd.Next(0, 3) * 60 : 200; pl = 1; }   // body
+      if (Math.Abs(bx - SX(200)) < 40 * sc * ks && by > SY(60) + drop * sc && by < SY(230)) { v = dot ? 420 + rnd.Next(0, 3) * 60 : 200; pl = 1; }   // body
       if (two && Math.Abs(bx - 70) < 28 && by > 80 && by < 225) { v = dot ? 380 : 180; pl = 2; }
       if (!hide && dot && (bx - tx) * (bx - tx) + (by - ty) * (by - ty) < (far ? 1.6 : 6)) v = E("DIM") ? 900 : 1023;   // DIM: a duller tip   // reflective tip: only the dots light up
       if (lamp && (bx - 270) * (bx - 270) + (by - 25) * (by - 25) < 10) v = 1023;                        // hot lamp: a solid bright disc
@@ -787,7 +849,9 @@ public class KinectSensor {
     }
     var arr = new Skeleton[6];
     arr[0] = MakeSk(101, Z, SX, SY, hx, hy, top, drop, mv);
-    if (two) { Func<double, double> SX2 = x => 70 + (x - 200) * 0.7, SY2 = y => 120 + (y - 120) * 0.75; arr[1] = MakeSk(202, 2.6, SX2, SY2, 238, 185, 70, 0, ""); arr[1].Position = new SkeletonPoint { X = -1.0f, Y = 0, Z = 2.6f }; }
+    if (two) { Func<double, double> SX2 = x => 70 + (x - 200) * 0.7, SY2 = y => 120 + (y - 120) * 0.75; arr[1] = MakeSk(202, 2.6, SX2, SY2, 238, 185, 70, 0, ""); arr[1].Position = new SkeletonPoint { X = -1.0f, Y = 0, Z = 2.6f };
+      // ADULTMID: the grown-up stands in the middle and the child off to the side (the helper should still give the child the wand)
+      if (E("ADULTMID")) { arr[1].Position = new SkeletonPoint { X = 0.0f, Y = 0, Z = 2.0f }; arr[0].Position = new SkeletonPoint { X = 0.7f, Y = 0, Z = (float)Z }; } }
     // the Kinect only fully tracks the people the app chose (when it chooses); the rest are position only
     var ss = SkeletonStream;
     for (int k = 0; k < 6; k++) { var s = arr[k]; if (s == null) continue;
@@ -802,8 +866,10 @@ public class KinectSensor {
     J(JointType.Spine, 200, 140 + d6); J(JointType.HipCenter, 200, 172 + drop);
     if (mv == "up") { J(JointType.ElbowLeft, 228, 70); J(JointType.WristLeft, 224, 48); J(JointType.HandLeft, 222, 40); }
     else { J(JointType.ElbowLeft, 235, 140 + d6); J(JointType.WristLeft, 238, 175 + d6); J(JointType.HandLeft, 238, 185 + d6); }
+    if (id == 101 && Clap > 0) { J(JointType.WristLeft, 400 - hx + 4, hy); J(JointType.HandLeft, 400 - hx, hy); }
     double ex = (175 + hx) / 2 + 10, ey = (100 + d6 + hy) / 2 + 15; J(JointType.ElbowRight, ex, ey);
     double fx = hx - ex, fy = hy - ey, fl = Math.Sqrt(fx * fx + fy * fy); J(JointType.WristRight, hx - fx / fl * 6, hy - fy / fl * 6); J(JointType.HandRight, hx, hy);
+    if (id == 101 && Push > 0) foreach (JointType pj in new[] { JointType.HandRight, JointType.WristRight }) { Joint q = sk.Joints.d[pj]; var pp = q.Position; pp.Z -= (float)Push; q.Position = pp; sk.Joints.d[pj] = q; }
     J(JointType.HipLeft, 215, 175 + drop); J(JointType.HipRight, 185, 175 + drop); J(JointType.KneeLeft, 215 + drop * 0.5, 205 + drop * 0.4); J(JointType.KneeRight, 185 - drop * 0.5, 205 + drop * 0.4);
     J(JointType.AnkleLeft, 215, 228); J(JointType.AnkleRight, 185, 228);
     return sk; }
@@ -826,6 +892,11 @@ if ($Demo) {
 [WandKinect]::AutoTilt = -not $NoAutoTilt
 [WandKinect]::Lock = -not $NoLock
 [WandKinect]::CacheDir = Join-Path ${env:LOCALAPPDATA} 'WandPlayKinect\game'
+[WandKinect]::KidFirst = -not $GrownUpWand
+try { New-Item -ItemType Directory -Force -Path (Join-Path ${env:LOCALAPPDATA} 'WandPlayKinect') | Out-Null; [WandKinect]::LogPath = Join-Path ${env:LOCALAPPDATA} 'WandPlayKinect\helper.log' } catch {}
+[WandKinect]::Log("helper " + [WandKinect]::Version + " starting" + $(if ($Demo) { ' (demo)' } else { '' }))
+# smooth 30 pictures a second even while the PC does other things
+try { (Get-Process -Id $PID).PriorityClass = 'AboveNormal' } catch {}
 
 if ($Lan) {
   $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -836,14 +907,26 @@ if ($Lan) {
 }
 
 $err = [WandKinect]::Start()
-if ($err) { Write-Host $err -ForegroundColor Red; exit 1 }
-$wait = [WandKinect]::Waiting()
+if ($err -eq 'PORT_BUSY') {
+  # already running (double-clicked twice)? then just open the game window again
+  $mine = $false
+  try { $mine = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "http://localhost:$Port/wandplay-helper").Content -like 'wand-play-kinect-helper*' } catch {}
+  if ($mine) {
+    Write-Host 'The Wand Play helper is already running (in its other window). Opening the game.' -ForegroundColor Yellow
+    $Open = $true; $already = $true
+  } else {
+    Write-Host "Another program is using port $Port. Close it, or start the helper with -Port 8081 (and use that number in the address)." -ForegroundColor Red
+    [WandKinect]::Log("port $Port is busy"); exit 1
+  }
+} elseif ($err) { Write-Host $err -ForegroundColor Red; [WandKinect]::Log($err); exit 1 }
+$wait = if ($already) { '' } else { [WandKinect]::Waiting() }
 if ($wait) {
   Write-Host $wait -ForegroundColor Yellow
   Write-Host 'The helper keeps running and picks the Kinect up as soon as it is ready.' -ForegroundColor Yellow
 }
 
 $url = "http://localhost:$Port/?kinect=1"
+if (-not $already) {
 Write-Host ''
 Write-Host 'Kinect helper running.' -ForegroundColor Green
 Write-Host "  On this PC: open Chrome or Edge at  $url"
@@ -853,6 +936,7 @@ if ($Lan) {
 }
 Write-Host '  Keep this window open while playing. Press Ctrl+C (or close the window) to stop.'
 Write-Host ''
+}
 
 if ($Open) {
   # its own browser window, full screen, sound allowed without a click (press Alt+F4 to close it)
@@ -863,11 +947,17 @@ if ($Open) {
   if ($exe) {
     Start-Process -FilePath $exe -ArgumentList @("--app=$url", '--start-fullscreen', "--user-data-dir=`"$prof`"",
       '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--disable-features=Translate')
-  } else { Start-Process $url }
+  } else { try { Start-Process $url } catch { Write-Host "Open $url in Chrome or Edge." } }
 }
 
+if ($already) { Start-Sleep -Seconds 2; exit 0 }
 try {
-  while ($true) { Start-Sleep -Seconds 2; Write-Host ("`r" + [WandKinect]::Status() + '        ') -NoNewline }
+  while ($true) {
+    Start-Sleep -Seconds 2; [WandKinect]::Awake()
+    if ([WandKinect]::LastError) { [WandKinect]::Log([WandKinect]::LastError) }
+    Write-Host ("`r" + [WandKinect]::Status() + '        ') -NoNewline
+  }
 } finally {
+  [WandKinect]::Log('helper stopped')
   [WandKinect]::Stop()
 }
