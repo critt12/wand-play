@@ -52,6 +52,23 @@ WHERE TO PUT IT
 - Sunlight blinds the Kinect's infrared: close curtains on sunny windows in view.
   Old-style hot bulbs and halogens do too; LED bulbs are fine.
 
+MAGIC SHADOW (a Kinect-only game)
+His own glowing outline is on the screen. Stars fall and bubbles float up:
+any part of him catches them (hands, head, feet), and so does the wand.
+It is in the game rotation and in the settings' game list. Outline only:
+never a picture.
+
+IF THE KINECT DROPS OUT
+A bumped cable, the power plug, or Windows resetting the USB port: the helper
+picks the Kinect up again by itself as soon as it is back, and the game says
+what happened and when it is back. If the helper window itself is closed,
+the game says so too, and reconnects once you start it again.
+
+THE WAND TIP LEARNS ITS OWN BRIGHTNESS
+The helper learns how bright your wand tip is (from the brightest small spot
+near the player's hand), so a duller tip or a farther player still works.
+The Kinect check screen shows what it learned.
+
 BODY MOVES (all games except letters and goodnight)
 - Jump: the scene's big wave spell
 - Both hands up over the head: a circle spell and a star shower
