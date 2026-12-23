@@ -1,7 +1,7 @@
 // Wand Play: keep the game playable without the internet (v42).
 // The page and its lists are fetched fresh when online (so updates arrive) and kept for when offline;
 // voice clips, icons and the hand-tracking files never change, so they come from the device once saved.
-const C='wandplay-v42';
+const C='wandplay-v43';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','voice/index.json','manifest.webmanifest','icon-192.png'])).catch(()=>{}));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||r.headers.has('range'))return;
