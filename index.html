@@ -224,7 +224,7 @@ body.nocur,body.nocur *{cursor:none!important}
 <script>
 {
 'use strict';
-const VER='v45b';
+const VER='v45c';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -549,6 +549,8 @@ function camStage(m){T.stage=m;T.stageAt=performance.now();}
    Open the game at http://localhost:8080/?kinect=1 (served by the helper). The Kinect's infrared picture becomes the
    camera (the wand tip shines in the Kinect's own infrared light), and its body tracking stands in for the pose model. */
 const KIN=/[?&]kinect\b/.test(location.search);
+// v45: the Kinect's picture already comes mirrored (like a mirror), so the game must not mirror it again: moving right moved the magic left
+if(KIN&&!S.kmir45){S.kmir45=1;S.mirror=false;try{save();}catch(e){}}
 const KN={ws:null,cv:null,cx:null,img:null,fps:0,n:0,t0:0,body:false,bodyAt:0,err:'',frames:0};
 // Kinect body joints in the body-pose layout the game already uses (0 head, 11-22 arms and hands, 23-28 legs)
 const KJ={0:'Head',11:'ShoulderLeft',12:'ShoulderRight',13:'ElbowLeft',14:'ElbowRight',15:'WristLeft',16:'WristRight',17:'HandLeft',18:'HandRight',19:'HandLeft',20:'HandRight',21:'HandLeft',22:'HandRight',23:'HipLeft',24:'HipRight',25:'KneeLeft',26:'KneeRight',27:'AnkleLeft',28:'AnkleRight'};
