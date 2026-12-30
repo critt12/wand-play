@@ -47,6 +47,8 @@ using Microsoft.Kinect;
 public class WandKinect
 {
     public static string Site = "https://critt12.github.io/wand-play";
+    // v45: the game comes straight from the repository (new fixes arrive within minutes, even when the website is slow to update)
+    public static string Raw = "https://raw.githubusercontent.com/critt12/wand-play/main";
     public static string CacheDir = "";
     public static int Port = 8080;
     public static bool Lan = false;
@@ -710,14 +712,20 @@ public class WandKinect
         if (path.Contains("..") || path.Contains("\\") || path.Contains(":")) { ctx.Response.StatusCode = 404; ctx.Response.Close(); return; }
         string cache = CachePath(path);
         byte[] body = null; int code = 0; string type = null;
-        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(Site + path);
-        req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-        req.UserAgent = "wand-play-kinect-helper";
-        req.Timeout = 8000;
-        HttpWebResponse resp = null;
-        try { resp = (HttpWebResponse)req.GetResponse(); }
-        catch (WebException we) { resp = we.Response as HttpWebResponse; }
-        catch (Exception) { }
+        HttpWebResponse resp = null; bool fromRaw = false;
+        for (int pass = 0; pass < 2 && (resp == null || (int)resp.StatusCode != 200); pass++)
+        {
+            if (resp != null) { resp.Close(); resp = null; }
+            string rp = path.EndsWith("/") ? path + "index.html" : path;
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(pass == 0 ? Raw + rp : Site + path);
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            req.UserAgent = "wand-play-kinect-helper";
+            req.Timeout = 8000;
+            try { resp = (HttpWebResponse)req.GetResponse(); }
+            catch (WebException we) { resp = we.Response as HttpWebResponse; }
+            catch (Exception) { }
+            fromRaw = pass == 0;
+        }
         if (resp != null)
         {
             using (resp)
@@ -725,6 +733,11 @@ public class WandKinect
             using (MemoryStream ms = new MemoryStream())
             {
                 s.CopyTo(ms); body = ms.ToArray(); code = (int)resp.StatusCode; type = resp.ContentType;
+            }
+            if (fromRaw && code == 200)
+            {   // the repository serves every file as plain text: say what it really is
+                string rx = Path.GetExtension(path.EndsWith("/") ? "index.html" : path).ToLowerInvariant();
+                if (types.ContainsKey(rx)) type = types[rx];
             }
             online = code < 500;
             if (code == 200 && cache != null)
