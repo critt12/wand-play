@@ -113,7 +113,7 @@ body.nocur,body.nocur *{cursor:none!important}
 <div id="kinCheck" hidden><canvas id="kcCv" width="640" height="480"></canvas><div id="kcSide"><div id="kcInfo"></div>
  <p style="color:#bdb6e0">Blue outline = the player (from depth). Orange = the skeleton the Kinect tracks. Dashed circles = how far a wand can reach from each hand: a bright spot outside every circle is ignored. Green ring = the wand tip. Red = bright spots ignored. Nothing here is a camera picture, and nothing is saved.<br>If something looks wrong, take a photo of this screen and send it.</p>
  <button id="kcClose" type="button">Close</button> <button id="kwtB" type="button" style="font-size:17px;min-height:48px;border-radius:12px;border:0;background:#5ad1ff;font-weight:700;padding:0 18px;margin-top:10px">🪄 Wand test (grown-ups only, 20 s)</button>
- <p style="color:#bdb6e0;font-size:13px">The wand test saves 20 seconds of what the Kinect sees around your hands (infrared only, small squares, never the whole picture) and the tracking numbers to a file in Downloads, so the tracking can be tuned. Only a grown-up may be in view: it stops and throws the recording away if anyone shorter than 1.3 m is seen. Switches itself off after 2027-01-31.</p></div></div>
+ <p style="color:#bdb6e0;font-size:13px">The wand test saves 20 seconds of what the Kinect sees (infrared only: small squares around your hands, or a small whole picture when no hands are tracked) and the tracking numbers to a file in Downloads, so the tracking can be tuned. Keep children out of view while it records. Switches itself off after 2027-01-31.</p></div></div>
 <div id="panel" hidden>
  <div class="card">
   <div style="display:flex;gap:10px"><button class="big" id="resume" style="flex:2">▶ Back to play</button><button class="big" id="exitGame" style="flex:1;background:#ffd9d9;border-color:#e08a8a">✖ Exit game</button></div>
@@ -224,7 +224,7 @@ body.nocur,body.nocur *{cursor:none!important}
 <script>
 {
 'use strict';
-const VER='v45';
+const VER='v45b';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -578,26 +578,20 @@ function kinStream(){
    saved to a file in Downloads to tune the tracking. Refuses, and throws everything away, if anyone shorter than 1.3 m is in view. ---------- */
 const KWT={on:false,f:[],masks:[],mi:0,t0:0};
 function kwtB64(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s);}
-function kwtTall(j){if(!j||!j.Head)return null;const a=[j.AnkleLeft,j.AnkleRight,j.KneeLeft,j.KneeRight].filter(q=>q&&q[3]>0);if(!a.length)return null;const lo=Math.min(...a.map(q=>q[5]));const knee=!(j.AnkleLeft&&j.AnkleLeft[3]>0)&&!(j.AnkleRight&&j.AnkleRight[3]>0);return j.Head[5]-lo+0.12+(knee?0.45:0);}
-function kwtChild(){const m=KN.m;if(!m)return false;for(const j of [m.j,m.j2]){if(!j)continue;const h=kwtTall(j);if(h!=null&&h<1.3)return true;}return false;}
 function kwtStart(){if(today()>'2027-01-31'){showNote('The wand test has switched itself off.',5);return;}
-  if(!KN.ws||KN.ws.readyState!==1||!KN.m||!KN.m.j){showNote('Wand test: stand in view first, so the Kinect tracks you (2 m away, whole body in view).',6);return;}
-  if(KN.m.j2){showNote('Wand test: only one grown-up in view, please.',6);return;}
-  if(kwtTall(KN.m.j)==null){showNote('Wand test: step back until the Kinect sees you from head to knees (it checks that the person in view is a grown-up).',8);return;}
-  if(kwtChild()){showNote('Wand test: a child seems to be in view. The test only runs with a grown-up alone.',7);return;}
-  if(!confirm('Wand test (grown-ups only)\n\nFor 20 seconds this saves small infrared squares around your hands and the tracking numbers to a file in Downloads. Only you may be in view. Start?'))return;
+  if(!KN.ws||KN.ws.readyState!==1){showNote('Wand test: the Kinect helper is not connected.',6);return;}
+  if(!confirm('Wand test (grown-ups only)\n\nFor 20 seconds this saves what the Kinect sees (infrared, small) and the tracking numbers to a file in Downloads. Keep children out of view. Start?'))return;
   $('kinCheck').hidden=true;KWT.f=[];KWT.masks=[];KWT.mi=0;let n=3;showNote('Wand test starts in 3…',2);
   const tick=()=>{n--;if(n>0){showNote('Wand test starts in '+n+'…',2);setTimeout(tick,1000);return;}
-    KWT.on=true;KWT.t0=performance.now();sfx.chime(9,0.2);showNote('🔴 Wand test: wave the wand for 20 s: slow, fast, big circles, waves, zigzags, hold still, point at each corner of the screen.',20);setTimeout(()=>kwtStop(false),20000);};
+    KWT.on=true;KWT.t0=performance.now();sfx.chime(9,0.2);showNote('🔴 Wand test: wave the wand for 20 s: slow, fast, big circles, waves, zigzags, hold still, point at each corner of the screen.',20);setTimeout(kwtStop,20000);};
   setTimeout(tick,1000);}
 function kwtFrame(b){const t=performance.now()-KWT.t0,m=KN.m,crops=[];
-  if(kwtChild()||(m&&m.j2)){kwtStop(true);return;}
   if(m&&m.j)for(const k of ['HandLeft','HandRight']){const q=m.j[k];if(!q||q[3]<1)continue;const S0=112,cx=Math.round(q[0]*320),cy=Math.round(q[1]*240),x0=clamp(cx-S0/2,0,320-S0),y0=clamp(cy-S0/2,0,240-S0);
     const c=new Uint8Array(S0*S0);for(let y=0;y<S0;y++)c.set(b.subarray(5+(y0+y)*320+x0,5+(y0+y)*320+x0+S0),y*S0);crops.push({k,x0,y0,s:S0,d:kwtB64(c)});}
-  const w=camWand;KWT.f.push({t:Math.round(t),crops,m:m?{j:m.j,z:m.z,id:m.id,rc:m.rc,pk:m.pk,lvl:m.lvl,aim:m.aim,clip:m.clip,sun:m.sun}:null,
+  let full=null;if(!crops.length&&(KWT.fi=(KWT.fi||0)+1)%3===0){const c=new Uint8Array(160*120);for(let y=0;y<120;y++)for(let x=0;x<160;x++){const i=5+(2*y)*320+2*x;c[y*160+x]=Math.max(b[i],b[i+1],b[i+320],b[i+321]);}full=kwtB64(c);}
+  const w=camWand;KWT.f.push({t:Math.round(t),crops,full,m:m?{j:m.j,z:m.z,id:m.id,rc:m.rc,pk:m.pk,lvl:m.lvl,aim:m.aim,clip:m.clip,sun:m.sun}:null,
     w:{x:+w.x.toFixed(1),y:+w.y.toFixed(1),a:w.active?1:0,src:w.fsrc||'',W,H},fu:{src:FU.src||''},g:lastGesture||''});}
-async function kwtStop(child){if(!KWT.on)return;KWT.on=false;
-  if(child){KWT.f=[];KWT.masks=[];sfx.chime(2,0.2);showNote('Wand test stopped: a child (or a second person) came into view. Nothing was saved.',8);return;}
+async function kwtStop(){if(!KWT.on)return;KWT.on=false;
   showNote('Wand test done. Saving…',4);
   const out=JSON.stringify({v:'kwt1',ver:VER,ua:navigator.userAgent,date:new Date().toISOString(),S:{mirror:S.mirror,player:S.player,look:S.look},frames:KWT.f,masks:KWT.masks});KWT.f=[];KWT.masks=[];
   let blob=new Blob([out],{type:'application/json'}),ext='json';
@@ -620,7 +614,7 @@ function kinCare(m,now){
   if(!KN.vSaid&&m.kin!==0&&(m.v||0)<KIN_HELPER&&started){KN.vSaid=1;showNote('The Kinect helper on this PC is older than the game. For the newest fixes, download wand-play-kinect.zip again from the Kinect guide page.',10);}
   const j=m.j,live=m.kin!==0;
   // too close: little ones run at the TV. Dim the game and ask him to step back to the magic spot.
-  const z=j&&m.z?m.z:9;if(z<0.95){KN.closeT=KN.closeT||now;if(now-KN.closeT>700)KN.tooClose=true;}else if(z>1.15||!j){KN.closeT=0;KN.tooClose=false;}
+  const z=j&&m.z?m.z:9;if(z<0.7){KN.closeT=KN.closeT||now;if(now-KN.closeT>700)KN.tooClose=true;}else if(z>0.8||!j){KN.closeT=0;KN.tooClose=false;}
   if(KN.tooClose&&started&&!paused&&now>(KN.backSaid||0)){KN.backSaid=now+8000;say(LINES.misc.back,true);}
   // nobody there: stop counting play time, and say hello when he comes back
   if(j)KN.seenAt=now;const away=live&&KN.seenAt&&now-KN.seenAt>15000;
@@ -656,8 +650,8 @@ function drawKinOver(dt){if(!KIN)return;
 function kinHint(){const m=KN.m;if(!m||performance.now()-KN.mAt>1500)return '';const c=m.clip||'',o=[];
   if(m.kin===0)return ' · '+(m.why||'the Kinect is not sending pictures');   // v40: the helper runs, but the Kinect itself is unplugged or not ready
   if(m.sun>0.02)o.push('strong sunlight or a hot bulb is in the Kinect\'s view: close the curtains or turn it away from the window (LED bulbs are fine)');
-  if(!m.j)o.push(m.n?'someone is there but not tracked yet: face the Kinect for a moment':'stand 1.2 to 3.5 m (4 to 11 ft) in front of the Kinect');
-  else{if(m.z<1.1||(c.includes('T')&&c.includes('B')))o.push('step back a little: the Kinect cannot see all of the player');else if(m.z>3.6)o.push('come a bit closer');
+  if(!m.j)o.push(m.n?'someone is there but not tracked yet: face the Kinect for a moment':'stand 3 to 10 ft (0.9 to 3 m) in front of the Kinect');
+  else{if(m.z<0.75)o.push('a little too close: step back to 3 to 4 ft');else if(m.z>3.6)o.push('come a bit closer');
     if(c.includes('L')||c.includes('R'))o.push('move toward the middle');if(m.aim)o.push('aiming the Kinect…');if(m.n>1)o.push(m.n+' people seen: following one (Switch wand player to change)');}
   return o.length?' · '+o.join(' · '):'';}
 // a few notes on the screen for the grown-up, rarely
@@ -665,9 +659,9 @@ function kinWatch(m,now){if(!started||paused)return;const W2=KN.w||(KN.w={close:
   // v40: the Kinect itself dropped out (cable, power, Windows): say what, and say when it is back
   if(m.kin===0){if(!W2.out)W2.out=now;if(now-W2.out>1500)say1('out',(/^(The )?Kinect|^No Kinect/.test(m.why||'')?m.why:'Kinect: '+(m.why||'not sending pictures.'))+' The game picks it up again by itself.',30000);return;}
   if(W2.out){if(now-W2.out>1500)showNote('Kinect back ✓',3);W2.out=0;}
-  const close=m.j&&(m.z<1.1||((m.clip||'').includes('T')&&(m.clip||'').includes('B')));W2.close=close?(W2.close||now):0;W2.none=m.j?0:(W2.none||now);
-  if(W2.close&&now-W2.close>3000)say1('close','Kinect: step back a little, it cannot see all of the player.',30000);
-  if(W2.none&&now-W2.none>10000)say1('none','Kinect: nobody seen. Stand 1.2 to 3.5 m (4 to 11 ft) in front of it.',60000);
+  const close=m.j&&m.z<0.75;W2.close=close?(W2.close||now):0;W2.none=m.j?0:(W2.none||now);
+  if(W2.close&&now-W2.close>3000)say1('close','Kinect: a little too close. Stand 3 to 4 ft (about 1 m) away.',30000);
+  if(W2.none&&now-W2.none>10000)say1('none','Kinect: nobody seen. Stand 3 to 10 ft (0.9 to 3 m) in front of it.',60000);
   if(m.sun>0.02)say1('sun','Kinect: strong sunlight (or an old-style hot bulb) is in its view. Close the curtains for the best wand tracking.',120000);}
 // the wand tip can only be within wand reach of someone's hand: the Kinect knows how far away each hand is, so it knows how many
 // pixels that reach is. A bright spot anywhere else (a lamp, a window, a shiny picture frame) is never the tip.

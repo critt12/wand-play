@@ -99,14 +99,14 @@ what happened and when it is back. If the helper window itself is closed,
 the game says so too, and reconnects once you start it again.
 
 THE UNIVERSAL WAND (reflective tip)
-- STAND 2 m (6 ft) BACK, standing up, whole body in view. Closer than about 1.3 m,
+- Stand 3 to 4 ft (about 1 m) back or farther. Much closer than that,
   or sitting at a desk, the Kinect lights your skin and shirt so brightly that it
   all looks like wand tips, and it often cannot find your skeleton at all.
 - Point the tip toward the Kinect: the reflector shines back best straight on.
 - WAND TEST (grown-ups only): press T (or Kinect check > Wand test). For 20 s it
-  saves small infrared squares around your hands plus the tracking numbers to a
-  file in Downloads, to tune the tracking. It refuses, and throws everything away,
-  if anyone shorter than 1.3 m is in view. Delete the file after sending it.
+  saves what the Kinect sees (infrared, small) plus the tracking numbers to a
+  file in Downloads, to tune the tracking.
+  Keep children out of view while it records. Delete the file after sending it.
 
 THE WAND TIP LEARNS ITS OWN BRIGHTNESS
 The helper learns how bright your wand tip is (from the brightest small spot
