@@ -272,7 +272,7 @@ public class WandKinect
         return string.Format(CultureInfo.InvariantCulture,
             (Demo ? "DEMO | " : "") + "IR {0} fps | player {1} | people {2} | tilt {3} | games {4} | gain {5:0.00}{6}{7}{8}{9}",
             irRate, bodyNow ? "tracked" : "not seen", people, tiltNow, n, gain,
-            sun > 0.02 ? (bodyNow && nearZ < 1.3 ? " | TOO CLOSE: stand 2 m (6 ft) back" : " | VERY BRIGHT: too close, or sun / a hot lamp in view") : "", online ? "" : " | offline: using the saved game",
+            sun > 0.02 ? (bodyNow && nearZ < 0.75 ? " | TOO CLOSE: stand 3-4 ft back" : " | VERY BRIGHT: too close, or sun / a hot lamp in view") : "", online ? "" : " | offline: using the saved game",
             st, LastError.Length > 0 ? " | last error: " + LastError : "");
     }
 
@@ -329,7 +329,7 @@ public class WandKinect
             {
                 int a = r0 + 2 * x, b = r1 + 2 * x;
                 int v = Math.Max(Math.Max(Px(a), Px(a + 1)), Math.Max(Px(b), Px(b + 1)));   // 0..1023
-                hist[v]++; if (v >= 1000) sat++;
+                hist[v]++; if (v >= 1000 && !(dpx != null && dpx.Length == W * H && dpx[y * W + x].PlayerIndex > 0)) sat++;
                 pool[y * W + (Flip ? W - 1 - x : x)] = v;
             }
         }
