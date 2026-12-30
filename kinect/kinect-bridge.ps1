@@ -72,12 +72,12 @@ public class WandKinect
     static double gain = 0.25, sun = 0;
     static readonly int[] hist = new int[1024];
     static int irCount, irRate, people;
-    static bool bodyNow;
+    static bool bodyNow; static double nearZ = 9;
     static DateTime rateAt = DateTime.Now;
     static volatile bool running;
     static volatile bool online = true;
     public static string LastError = "";
-    public const int Version = 41;   // the game warns when the helper is older than it expects
+    public const int Version = 45;   // the game warns when the helper is older than it expects
     public static string LogPath = "";
     static string lastLogged = "";
     // a short text log for troubleshooting (never pictures): what went wrong and when the Kinect came and went
@@ -270,9 +270,9 @@ public class WandKinect
         if (reconnects > 0) st += " | Kinect picked up again " + reconnects + "x";
         if (kidHas && people > 1) st += " | the child holds the wand";
         return string.Format(CultureInfo.InvariantCulture,
-            (Demo ? "DEMO (pretend Kinect) | " : "") + "infrared {0} fps | player {1} | people seen {2} | tilt {3} | games connected {4} | gain {5:0.00}{6}{7}{8}{9}",
+            (Demo ? "DEMO | " : "") + "IR {0} fps | player {1} | people {2} | tilt {3} | games {4} | gain {5:0.00}{6}{7}{8}{9}",
             irRate, bodyNow ? "tracked" : "not seen", people, tiltNow, n, gain,
-            sun > 0.02 ? " | STRONG SUNLIGHT OR A HOT LAMP IN VIEW" : "", online ? "" : " | offline: using the saved game",
+            sun > 0.02 ? (bodyNow && nearZ < 1.3 ? " | TOO CLOSE: stand 2 m (6 ft) back" : " | VERY BRIGHT: too close, or sun / a hot lamp in view") : "", online ? "" : " | offline: using the saved game",
             st, LastError.Length > 0 ? " | last error: " + LastError : "");
     }
 
@@ -388,7 +388,10 @@ public class WandKinect
                 for (int x = Math.Max(0, nx - 12); x <= Math.Min(W - 1, nx + 12); x++) if (pool[y * W + x] >= cut) cnt++;
             if (cnt <= 80) { tipPeak = tipSeen ? tipPeak + (near - tipPeak) * 0.05 : near; tipSeen = true; }
         }
-        hotLvl = tipSeen ? Math.Min(980, Math.Max(Math.Max(250, (int)(2.5 * med)), (int)(0.7 * tipPeak))) : 980;
+        // v45: a retroreflective tip (the Universal wand) comes back nearly saturated; when it does, only pixels close to that count as
+        // tip-bright, so a close-up body or a sunny room (lots of fairly bright pixels) no longer turns white all over
+        double share = tipPeak >= 900 ? 0.86 : 0.7;
+        hotLvl = tipSeen ? Math.Min(980, Math.Max(Math.Max(250, (int)(3 * med)), (int)(share * tipPeak))) : 980;
     }
 
     static int Px(int i) { int k = 2 * i; return (raw[k] | (raw[k + 1] << 8)) >> 6; }
@@ -527,6 +530,7 @@ public class WandKinect
             string clip = ((c & FrameEdges.Top) != 0 ? "T" : "") + ((c & FrameEdges.Bottom) != 0 ? "B" : "") +
                           ((c & FrameEdges.Left) != 0 ? (Flip ? "R" : "L") : "") + ((c & FrameEdges.Right) != 0 ? (Flip ? "L" : "R") : "");
             sb.Append(",\"clip\":\"").Append(clip).Append('"');
+            nearZ = best.Position.Z;
             sb.Append(",\"z\":").Append(best.Position.Z.ToString("0.00", CultureInfo.InvariantCulture));
         }
         sb.Append(",\"j\":"); Joints(sb, best);
@@ -955,7 +959,10 @@ try {
   while ($true) {
     Start-Sleep -Seconds 2; [WandKinect]::Awake()
     if ([WandKinect]::LastError) { [WandKinect]::Log([WandKinect]::LastError) }
-    Write-Host ("`r" + [WandKinect]::Status() + '        ') -NoNewline
+    # one status line that always fits the window (a longer line wraps and fills the window with pieces of it)
+    $t = [WandKinect]::Status(); $w = 119; try { $w = [Math]::Max(40, [Console]::WindowWidth - 1) } catch { }
+    if ($t.Length -gt $w) { $t = $t.Substring(0, $w) }
+    Write-Host ("`r" + $t.PadRight($w)) -NoNewline
   }
 } finally {
   [WandKinect]::Log('helper stopped')

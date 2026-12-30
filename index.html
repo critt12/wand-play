@@ -112,10 +112,11 @@ body.nocur,body.nocur *{cursor:none!important}
 <p class="rnote">Starting a new test replaces the last saved one. The recorder switches itself off after 2027-01-31.</p></div></div>
 <div id="kinCheck" hidden><canvas id="kcCv" width="640" height="480"></canvas><div id="kcSide"><div id="kcInfo"></div>
  <p style="color:#bdb6e0">Blue outline = the player (from depth). Orange = the skeleton the Kinect tracks. Dashed circles = how far a wand can reach from each hand: a bright spot outside every circle is ignored. Green ring = the wand tip. Red = bright spots ignored. Nothing here is a camera picture, and nothing is saved.<br>If something looks wrong, take a photo of this screen and send it.</p>
- <button id="kcClose" type="button">Close</button></div></div>
+ <button id="kcClose" type="button">Close</button> <button id="kwtB" type="button" style="font-size:17px;min-height:48px;border-radius:12px;border:0;background:#5ad1ff;font-weight:700;padding:0 18px;margin-top:10px">🪄 Wand test (grown-ups only, 20 s)</button>
+ <p style="color:#bdb6e0;font-size:13px">The wand test saves 20 seconds of what the Kinect sees around your hands (infrared only, small squares, never the whole picture) and the tracking numbers to a file in Downloads, so the tracking can be tuned. Only a grown-up may be in view: it stops and throws the recording away if anyone shorter than 1.3 m is seen. Switches itself off after 2027-01-31.</p></div></div>
 <div id="panel" hidden>
  <div class="card">
-  <button class="big" id="resume">▶ Back to play</button>
+  <div style="display:flex;gap:10px"><button class="big" id="resume" style="flex:2">▶ Back to play</button><button class="big" id="exitGame" style="flex:1;background:#ffd9d9;border-color:#e08a8a">✖ Exit game</button></div>
   <div class="big3">
    <button id="bCam"><span>📷</span>Camera<b></b></button>
    <button id="bFlip"><span>🔄</span>Flip camera<b></b></button>
@@ -223,7 +224,7 @@ body.nocur,body.nocur *{cursor:none!important}
 <script>
 {
 'use strict';
-const VER='v44';
+const VER='v45';
 const $=id=>document.getElementById(id);
 const cv=$('c'), ctx=cv.getContext('2d');
 const TAU=Math.PI*2;
@@ -565,13 +566,44 @@ function kinStream(){
         if(!KN.lost){KN.lost=performance.now();if(started)showNote('The Kinect helper stopped. On the PC, double-click Play Wand Play.bat (the game reconnects by itself).',10);}};
       ws.onmessage=e=>{if(typeof e.data==='string'){try{kinMsg(JSON.parse(e.data));}catch(err){}return;}
         const b=new Uint8Array(e.data);
-        if(b[0]===2&&(b[1]|(b[2]<<8))===160&&(b[3]|(b[4]<<8))===120&&b.length>=5+19200){AI.mask=b.subarray(5);AI.mw=160;AI.mh=120;AI.maskT=performance.now();AI.segMs=33;return;}   // v38: who is a person, from the Kinect's depth
+        if(b[0]===2&&(b[1]|(b[2]<<8))===160&&(b[3]|(b[4]<<8))===120&&b.length>=5+19200){if(KWT.on&&(KWT.mi++%3===0))KWT.masks.push({t:performance.now()-KWT.t0,m:kwtB64(b.subarray(5,5+19200))});AI.mask=b.subarray(5);AI.mw=160;AI.mh=120;AI.maskT=performance.now();AI.segMs=33;return;}   // v38: who is a person, from the Kinect's depth
         if(b[0]!==1||(b[1]|(b[2]<<8))!==320||(b[3]|(b[4]<<8))!==240||b.length<5+320*240)return;
+        if(KWT.on)kwtFrame(b);
         const d=KN.img.data;for(let i=0,j=0;i<76800;i++,j+=4){const v=b[5+i];d[j]=v;d[j+1]=v;d[j+2]=v;d[j+3]=255;}
         KN.cx.putImageData(KN.img,0,0);KN.n++;KN.frames++;const t=performance.now();if(t-KN.t0>=1000){KN.fps=KN.n*1000/(t-KN.t0);KN.n=0;KN.t0=t;}};};
     open();}
   const st=KN.cv.captureStream(30),tr=st.getVideoTracks()[0];
   tr.getSettings=()=>({width:320,height:240,frameRate:30,facingMode:'user'});tr.getCapabilities=()=>({});return st;}
+/* ---------- v45: the Kinect wand test (grown-ups only). 20 s of small infrared squares around the hands + the tracking numbers,
+   saved to a file in Downloads to tune the tracking. Refuses, and throws everything away, if anyone shorter than 1.3 m is in view. ---------- */
+const KWT={on:false,f:[],masks:[],mi:0,t0:0};
+function kwtB64(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s);}
+function kwtTall(j){if(!j||!j.Head)return null;const a=[j.AnkleLeft,j.AnkleRight,j.KneeLeft,j.KneeRight].filter(q=>q&&q[3]>0);if(!a.length)return null;const lo=Math.min(...a.map(q=>q[5]));const knee=!(j.AnkleLeft&&j.AnkleLeft[3]>0)&&!(j.AnkleRight&&j.AnkleRight[3]>0);return j.Head[5]-lo+0.12+(knee?0.45:0);}
+function kwtChild(){const m=KN.m;if(!m)return false;for(const j of [m.j,m.j2]){if(!j)continue;const h=kwtTall(j);if(h!=null&&h<1.3)return true;}return false;}
+function kwtStart(){if(today()>'2027-01-31'){showNote('The wand test has switched itself off.',5);return;}
+  if(!KN.ws||KN.ws.readyState!==1||!KN.m||!KN.m.j){showNote('Wand test: stand in view first, so the Kinect tracks you (2 m away, whole body in view).',6);return;}
+  if(KN.m.j2){showNote('Wand test: only one grown-up in view, please.',6);return;}
+  if(kwtTall(KN.m.j)==null){showNote('Wand test: step back until the Kinect sees you from head to knees (it checks that the person in view is a grown-up).',8);return;}
+  if(kwtChild()){showNote('Wand test: a child seems to be in view. The test only runs with a grown-up alone.',7);return;}
+  if(!confirm('Wand test (grown-ups only)\n\nFor 20 seconds this saves small infrared squares around your hands and the tracking numbers to a file in Downloads. Only you may be in view. Start?'))return;
+  $('kinCheck').hidden=true;KWT.f=[];KWT.masks=[];KWT.mi=0;let n=3;showNote('Wand test starts in 3…',2);
+  const tick=()=>{n--;if(n>0){showNote('Wand test starts in '+n+'…',2);setTimeout(tick,1000);return;}
+    KWT.on=true;KWT.t0=performance.now();sfx.chime(9,0.2);showNote('🔴 Wand test: wave the wand for 20 s: slow, fast, big circles, waves, zigzags, hold still, point at each corner of the screen.',20);setTimeout(()=>kwtStop(false),20000);};
+  setTimeout(tick,1000);}
+function kwtFrame(b){const t=performance.now()-KWT.t0,m=KN.m,crops=[];
+  if(kwtChild()||(m&&m.j2)){kwtStop(true);return;}
+  if(m&&m.j)for(const k of ['HandLeft','HandRight']){const q=m.j[k];if(!q||q[3]<1)continue;const S0=112,cx=Math.round(q[0]*320),cy=Math.round(q[1]*240),x0=clamp(cx-S0/2,0,320-S0),y0=clamp(cy-S0/2,0,240-S0);
+    const c=new Uint8Array(S0*S0);for(let y=0;y<S0;y++)c.set(b.subarray(5+(y0+y)*320+x0,5+(y0+y)*320+x0+S0),y*S0);crops.push({k,x0,y0,s:S0,d:kwtB64(c)});}
+  const w=camWand;KWT.f.push({t:Math.round(t),crops,m:m?{j:m.j,z:m.z,id:m.id,rc:m.rc,pk:m.pk,lvl:m.lvl,aim:m.aim,clip:m.clip,sun:m.sun}:null,
+    w:{x:+w.x.toFixed(1),y:+w.y.toFixed(1),a:w.active?1:0,src:w.fsrc||'',W,H},fu:{src:FU.src||''},g:lastGesture||''});}
+async function kwtStop(child){if(!KWT.on)return;KWT.on=false;
+  if(child){KWT.f=[];KWT.masks=[];sfx.chime(2,0.2);showNote('Wand test stopped: a child (or a second person) came into view. Nothing was saved.',8);return;}
+  showNote('Wand test done. Saving…',4);
+  const out=JSON.stringify({v:'kwt1',ver:VER,ua:navigator.userAgent,date:new Date().toISOString(),S:{mirror:S.mirror,player:S.player,look:S.look},frames:KWT.f,masks:KWT.masks});KWT.f=[];KWT.masks=[];
+  let blob=new Blob([out],{type:'application/json'}),ext='json';
+  try{if(window.CompressionStream){blob=await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob();ext='json.gz';}}catch(e){}
+  const a=document.createElement('a'),nm='wand-test-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.'+ext;a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);
+  showNote('Saved '+nm+' in Downloads ('+Math.round(blob.size/1024)+' KB). Send it to Claude; delete it afterwards.',15);}
 function kinStat(){if(!KIN)return '';if(KN.m&&KN.m.demo&&KN.ws&&KN.ws.readyState===1)return ' · DEMO: a pretend Kinect (no real sensor)'+kinStat2();return kinStat2();}
 function kinStat2(){if(!KN.ws||KN.ws.readyState!==1)return ' · Kinect: '+(KN.err||'connecting to the helper…');
   return ' · Kinect: '+Math.round(KN.fps)+' fps'+(KN.frames?'':' (no picture yet: is the Kinect plugged in and powered?)')+(KN.body?', player tracked ✓':', no player tracked')+kinHint();}
@@ -583,7 +615,7 @@ KN.send=c=>{try{if(KN.ws&&KN.ws.readyState===1)KN.ws.send(c);}catch(e){}};
 function kinMsg(m){const now=performance.now();KN.m=m;KN.mAt=now;kinCare(m,now);KN.j=m.j||null;KN.j2=m.j2||null;if(m.mv||m.tilt!==KN.tilt0){KN.bm=null;KN.tilt0=m.tilt;}   // the motor moving shifts every joint: learn the standing levels again
   kinBody(m);if(m.j)kinMoves(m.j,m.id,now);else KN.bm=null;kinWatch(m,now);}
 /* ---------- v41: looking after the child: too close to the TV, nobody there, high fives, the helper's age ---------- */
-KN.cnt={};const KIN_HELPER=41;
+KN.cnt={};const KIN_HELPER=45;
 function kinCare(m,now){
   if(!KN.vSaid&&m.kin!==0&&(m.v||0)<KIN_HELPER&&started){KN.vSaid=1;showNote('The Kinect helper on this PC is older than the game. For the newest fixes, download wand-play-kinect.zip again from the Kinect guide page.',10);}
   const j=m.j,live=m.kin!==0;
@@ -2367,7 +2399,7 @@ $('go').addEventListener('click',()=>{audioInit();getWake();if(KIN&&!document.fu
 
 /* grown-up gate: hold 1.5 s */
 let gearT=-1;const gear=$('gear');
-gear.addEventListener('pointerdown',e=>{e.preventDefault();gearT=0;});
+gear.addEventListener('pointerdown',e=>{e.preventDefault();if(e.pointerType==='mouse'||e.pointerType==='pen'){openPanel();return;}gearT=0;});
 ['pointerup','pointercancel','pointerleave'].forEach(n=>gear.addEventListener(n,()=>{gearT=-1;gear.style.setProperty('--p',0);}));
 /* ---------- TEST RECORDER (temporary, grown-up testing only). To remove: delete this block, the #recBar/#recOut/#recPre elements,
    the #recRow buttons and the #recBar/.rov CSS, plus every call that starts with rec (recEv, recFrame, recClean, recCand, recPerf)
@@ -2665,6 +2697,8 @@ $('recDel').onclick=()=>{if(confirm('Delete this test (videos and report) from t
 $('recClose').onclick=()=>{$('recOut').hidden=true;$('recView').srcdoc='';if(paused&&$('panel').hidden)paused=false;};
 if(recExpired()){$('recRow').hidden=true;RDB.clear();}else recButtons();
 
+function exitGame(){closePanel();try{if(A.c)A.c.suspend();}catch(e){}try{window.close();}catch(e){}
+  setTimeout(()=>{if(!document.hidden){started=false;paused=false;goScene(0,true);$('start').style.display='';showNote(KIN?'Game stopped. To close the window press Alt+F4, or tap the star to play again.':'Game stopped. Tap the star to play again.',8);}},300);}
 function openPanel(){paused=true;$('panel').hidden=false;syncPanel();}
 function closePanel(){$('panel').hidden=true;noteT=0;$('note').style.display='none';paused=false;lastAct=time;audioInit();}
 $('resume').onclick=closePanel;
@@ -2697,9 +2731,10 @@ $('keep').onclick=()=>{sessionT=0;if(scene===goodnight)goScene(S.mode==='letters
 $('voiceTest').onclick=()=>{audioInit();clipPreload();const sp=S.speech;S.speech=true;say('Hi friend! Wave your magic wand, and let\'s make some magic!');S.speech=sp;};
 $('camRestart').onclick=()=>{S.useCam=true;save();camStart();syncPanel();};
 $('camBtn').onclick=e=>{e.stopPropagation();audioInit();S.useCam=true;save();camStart();syncPanel();};
-if(KIN){document.body.classList.add('kin');$('kinRow').hidden=false;$('kinKeys').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinCheckB').onclick=()=>{$('kinCheck').hidden=false;KC.trail=[];};$('kcClose').onclick=()=>{$('kinCheck').hidden=true;if($('panel').hidden&&$('pauseOv').hidden)paused=false;};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
+if(KIN){$('kwtB').onclick=kwtStart;document.body.classList.add('kin');$('kinRow').hidden=false;$('kinKeys').hidden=false;$('kinSwap').onclick=()=>{KN.send('swap');FU.hand=null;FU.src='';T.trk=null;showNote('Switching to the next person…',3);};$('kinCheckB').onclick=()=>{$('kinCheck').hidden=false;KC.trail=[];};$('kcClose').onclick=()=>{$('kinCheck').hidden=true;if($('panel').hidden&&$('pauseOv').hidden)paused=false;};$('kinAim').onclick=()=>{KN.send('aim');showNote('Aiming the Kinect: stand where you play, arms down, for a few seconds.',6);};}
 $('ignore').onclick=ignoreNow;$('clearIgnore').onclick=()=>T.mask.fill(0);
 $('clearHist').onclick=()=>{if(!confirm('Clear his play times, favourite games, drawings and name from this iPad?'))return;S.stats={};S.hist={};S.fridge=[];S.kidName='';S.day=null;S.goals={};$('kidName').value='';if(S.learn==='name')S.learn='letters';save();syncPanel();};
+$('exitGame').onclick=exitGame;
 $('resetFriends').onclick=()=>{S.stars=0;S.friends=0;S.letter=0;S.lettersDone=0;save();syncPanel();};
 bindRange('vvol','vvol',x=>Math.round(x*100)+'%');bindRange('mvol','mvol',x=>Math.round(x*100)+'%');
 {const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];M.forEach((m,i)=>$('bdM').insertAdjacentHTML('beforeend',`<option value="${String(i+1).padStart(2,'0')}">${m}</option>`));
@@ -2760,12 +2795,13 @@ function drawCalm(){if(!started||scene===goodnight)return;const left=calmLeft();
 function kinStartCall(){if(!KIN||started)return;if(KN.body&&NOW>(PC.startSay||0)){PC.startSay=NOW+20000;audioInit();if(A.c&&A.c.state==='running'){clipPreload();say(LINES.misc.start);}}}
 /* ---------- v41: keys for the grown-up at the PC ----------
    Space pause · N next game · S or Esc settings · C Kinect check · F full screen · G goodnight · M sound on/off · + and - volume */
-addEventListener('keydown',e=>{if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const k=e.key.toLowerCase();let did=true;
+addEventListener('keydown',e=>{if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.repeat&&!/^[+=\-_]$/.test(e.key))return;const k=e.key.toLowerCase();let did=true;
   if(k===' '){if(!started)$('go').click();else if(!$('panel').hidden)closePanel();else{paused=!paused;$('pauseOv').hidden=!paused;if(!paused)lastAct=time;if(A.c){if(paused)A.c.suspend();else A.c.resume();}}}
   else if(k==='n'&&started){if(scene===letters)goScene(nextIdx(sceneIdx));else goScene(S.mode==='letters'?'letters':nextIdx(sceneIdx));}
   else if(k==='s'||k==='escape'){if($('panel').hidden){if(!$('kinCheck').hidden)$('kinCheck').hidden=true;else openPanel();}else closePanel();}
   else if(k==='c'&&KIN){const o=$('kinCheck').hidden;$('kinCheck').hidden=!o;KC.trail=[];if($('panel').hidden&&started)paused=o;}
-  else if(k==='h'){showNote('Keys: Space pause · N next game · S settings · C Kinect check · F full screen · G goodnight · M sound on/off · + / − volume',8);}
+  else if(k==='t'&&KIN){kwtStart();}
+  else if(k==='h'){showNote('Keys: Space pause · N next game · S settings · C Kinect check · T wand test (grown-ups only) · F full screen · G goodnight · M sound on/off · + / − volume',8);}
   else if(k==='f'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}
   else if(k==='g'&&started)goScene('night-night');
   else if(k==='m'){PC.mute=!PC.mute;if(A.m)A.m.gain.value=PC.mute?0:S.vol;showNote(PC.mute?'Sound off (M turns it back on)':'Sound on',2);}
@@ -2882,7 +2918,7 @@ function frameBody(){
   for(const w of allWands()){w.lx=w.x;w.ly=w.y;}
   const p3=performance.now();scene.draw();drawBodyDots();drawP();drawSeason();drawFlyers();drawFriends();drawJar();drawPet();drawHelper();drawWands();drawSpellFx(dt);drawMeter();drawStickerFly(dt);drawTrans();drawCalm();drawKinOver(dt);recFrame();if(S.glow&&T.on){const b=Math.max(18,4*U),bt=b;ctx.fillStyle='#fff';ctx.fillRect(0,0,W,bt);ctx.fillRect(0,H-b,W,b);ctx.fillRect(0,0,b,H);ctx.fillRect(W-b,0,b,H);}drawTest();
   recPerf(p1-p0,p2-p1,p3-p2,performance.now()-p3-REC.recMs,dtms);
-  if(gearT>=0){gearT+=dt;gear.style.setProperty('--p',Math.min(1,gearT/1.5));if(gearT>=1.5){gearT=-1;gear.style.setProperty('--p',0);openPanel();}}
+  if(gearT>=0){gearT+=dt;gear.style.setProperty('--p',Math.min(1,gearT/2));if(gearT>=2){gearT=-1;gear.style.setProperty('--p',0);openPanel();}}
 }
 addEventListener('resize',resize);
 resize();setScene(KIN?shadow:bubbles);frame();
